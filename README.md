@@ -1,6 +1,6 @@
 # guix-test
 
-QEMU/KVM testbed and incremental GNU Guix + Nonguix migration repository.
+QEMU/KVM testbed and incremental GNU Guix + Nonguix migration repository. See [PLAN.md](PLAN.md) for the full stage-by-stage roadmap, architectural decisions, and resume notes.
 
 ## Layout
 
