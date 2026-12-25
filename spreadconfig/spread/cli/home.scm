@@ -1,0 +1,33 @@
+;;; Core CLI utilities — Guix Home layer (package-only tools + shared previewer).
+
+(define-module (spread cli home)
+  #:use-module (gnu home services)
+  #:use-module (gnu packages admin)
+  #:use-module (gnu packages file)
+  #:use-module (gnu packages less)
+  #:use-module (gnu packages rust-apps)
+  #:use-module (gnu packages version-control)
+  #:use-module (gnu packages web)
+  #:use-module (gnu services)
+  #:use-module (spread files)
+  #:use-module (spread packages duf)
+  #:export (cli-home-services))
+
+(define (cli-home-services)
+  (list
+   (simple-service 'spread-cli-packages
+                   home-profile-service-type
+                   (list ripgrep
+                         fd
+                         eza
+                         zoxide
+                         du-dust
+                         duf
+                         jq
+                         less
+                         diff-so-fancy
+                         file))
+   (simple-service 'spread-cli-preview-script
+                   home-files-service-type
+                   `((".local/bin/spread-preview-file"
+                      ,(repo-link "spread/cli/preview-file.sh"))))))

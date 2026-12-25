@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="${GUIX_TEST_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+VM_DIR="$ROOT/vm"
+ISO_PATH="$VM_DIR/guix-system-install-1.5.0.x86_64-linux.iso"
+DISK_PATH="$VM_DIR/disk.qcow2"
+OVMF_VARS="$VM_DIR/OVMF_VARS.fd"
+QMP_SOCK="$VM_DIR/qmp.sock"
+SSH_PORT="${VM_SSH_PORT:-2222}"
+CPUS="${VM_CPUS:-8}"
+MEM="${VM_MEM:-8192}"
+
+if [[ -z "${OVMF_CODE:-}" ]]; then
+  echo "error: OVMF_CODE is not set (enter the Nix devShell first)" >&2
+  exit 1
+fi
+
+if [[ ! -f "$ISO_PATH" || ! -f "$DISK_PATH" || ! -f "$OVMF_VARS" ]]; then
+  echo "error: VM assets missing; run vm-setup first" >&2
+  exit 1
+fi
+
+rm -f "$QMP_SOCK"
+
+exec qemu-system-x86_64 \
+  -name guix-vm-install \
+  -machine "q35,accel=kvm" \
+  -enable-kvm \
+  -cpu host \
+  -smp "$CPUS" \
+  -m "$MEM" \
+  -drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE" \
+  -drive "if=pflash,format=raw,file=$OVMF_VARS" \
+  -device "ahci,id=ahci" \
+  -drive "if=none,id=cd0,media=cdrom,readonly=on,file=$ISO_PATH" \
+  -device "ide-cd,bus=ahci.0,drive=cd0,bootindex=1" \
+  -drive "if=none,id=disk0,format=qcow2,file=$DISK_PATH,discard=unmap" \
+  -device "virtio-blk-pci,drive=disk0,bootindex=2" \
+  -device virtio-rng-pci \
+  -device virtio-vga \
+  -display "gtk,zoom-to-fit=on" \
+  -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22" \
+  -virtfs "local,path=$ROOT,mount_tag=host-repo,security_model=none,id=host-repo" \
+  -qmp "unix:$QMP_SOCK,server=on,wait=off"

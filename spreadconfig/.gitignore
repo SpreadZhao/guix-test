@@ -1,0 +1,3 @@
+/.direnv/
+hosts/vm/id_ed25519.pub
+*.go

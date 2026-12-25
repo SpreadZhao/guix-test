@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="${GUIX_TEST_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+VM_DIR="$ROOT/vm"
+DISK_PATH="$VM_DIR/disk.qcow2"
+PID_FILE="$VM_DIR/qemu.pid"
+
+ensure_stopped() {
+  if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
+    echo "error: VM appears to be running (pid $(cat "$PID_FILE")); power it off before snapshot changes" >&2
+    exit 1
+  fi
+  if pgrep -f "file=$DISK_PATH" >/dev/null 2>&1; then
+    echo "error: a QEMU process is using $DISK_PATH; stop the VM first" >&2
+    exit 1
+  fi
+}
+
+cmd="${1:-list}"
+case "$cmd" in
+  list)
+    qemu-img snapshot -U -l "$DISK_PATH"
+    ;;
+  create)
+    [[ $# -eq 2 ]] || { echo "usage: vm-snapshot create <name>" >&2; exit 2; }
+    ensure_stopped
+    qemu-img snapshot -c "$2" "$DISK_PATH"
+    qemu-img snapshot -l "$DISK_PATH"
+    ;;
+  apply)
+    [[ $# -eq 2 ]] || { echo "usage: vm-snapshot apply <name>" >&2; exit 2; }
+    ensure_stopped
+    qemu-img snapshot -a "$2" "$DISK_PATH"
+    echo "Restored snapshot $2"
+    ;;
+  delete)
+    [[ $# -eq 2 ]] || { echo "usage: vm-snapshot delete <name>" >&2; exit 2; }
+    ensure_stopped
+    qemu-img snapshot -d "$2" "$DISK_PATH"
+    qemu-img snapshot -l "$DISK_PATH"
+    ;;
+  *)
+    echo "usage: vm-snapshot {list|create <name>|apply <name>|delete <name>}" >&2
+    exit 2
+    ;;
+esac

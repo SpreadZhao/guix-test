@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="${GUIX_TEST_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+VM_DIR="$ROOT/vm"
+ISO_NAME="guix-system-install-1.5.0.x86_64-linux.iso"
+ISO_URL="${GUIX_ISO_URL:-https://mirrors.hust.edu.cn/gnu/guix/$ISO_NAME}"
+SIG_URL="${ISO_URL}.sig"
+ISO_PATH="$VM_DIR/$ISO_NAME"
+SIG_PATH="$ISO_PATH.sig"
+DISK_PATH="$VM_DIR/disk.qcow2"
+DISK_SIZE="${VM_DISK_SIZE:-80G}"
+OVMF_VARS="$VM_DIR/OVMF_VARS.fd"
+SSH_KEY="$VM_DIR/id_ed25519"
+
+mkdir -p "$VM_DIR"
+
+if [[ -z "${OVMF_VARS_TEMPLATE:-}" ]]; then
+  echo "error: OVMF_VARS_TEMPLATE is not set (enter the Nix devShell first)" >&2
+  exit 1
+fi
+
+if [[ ! -f "$OVMF_VARS" ]]; then
+  cp "$OVMF_VARS_TEMPLATE" "$OVMF_VARS"
+  chmod 0644 "$OVMF_VARS"
+  echo "Created $OVMF_VARS"
+fi
+
+if [[ ! -f "$DISK_PATH" ]]; then
+  qemu-img create -f qcow2 "$DISK_PATH" "$DISK_SIZE"
+  echo "Created $DISK_PATH ($DISK_SIZE)"
+fi
+
+if [[ ! -f "$SSH_KEY" ]]; then
+  ssh-keygen -t ed25519 -N "" -C "guix-test-vm" -f "$SSH_KEY" >/dev/null
+  echo "Generated $SSH_KEY"
+fi
+
+if [[ -d "$ROOT/spreadconfig/hosts/vm" ]]; then
+  cp "$SSH_KEY.pub" "$ROOT/spreadconfig/hosts/vm/id_ed25519.pub"
+fi
+
+if [[ ! -f "$ISO_PATH" ]]; then
+  echo "Downloading $ISO_URL ..."
+  curl -fL --retry 5 --retry-all-errors --retry-delay 2 -C - -o "$ISO_PATH.part" "$ISO_URL"
+  mv "$ISO_PATH.part" "$ISO_PATH"
+fi
+
+if [[ ! -f "$SIG_PATH" ]]; then
+  echo "Downloading $SIG_URL ..."
+  curl -fL --retry 5 --retry-all-errors --retry-delay 2 -o "$SIG_PATH" "$SIG_URL"
+fi
+
+echo "Verifying ISO OpenPGP signature ..."
+GNUPGHOME="$(mktemp -d)"
+trap 'rm -rf "$GNUPGHOME"' EXIT
+export GNUPGHOME
+
+# Fetch official GNU Guix 1.5.0 release manager key (Efraim Flashner) via HTTPS
+# so proxy env vars work cleanly without dirmngr quirks.
+GUIX_KEY_FPR="A28BF40C3E551372662D14F741AAE7DCCA3D8351"
+curl -fsSL --retry 3 "https://keys.openpgp.org/vks/v1/by-fingerprint/${GUIX_KEY_FPR}" | gpg --batch --import >/dev/null 2>&1 || \
+  curl -fsSL --retry 3 "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x${GUIX_KEY_FPR}" | gpg --batch --import >/dev/null 2>&1
+
+if gpg --batch --verify "$SIG_PATH" "$ISO_PATH" 2>&1; then
+  echo "ISO signature verified."
+else
+  echo "error: ISO signature verification failed" >&2
+  exit 1
+fi
+
+echo "Stage 0 VM assets ready in $VM_DIR"

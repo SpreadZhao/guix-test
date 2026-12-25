@@ -1,0 +1,188 @@
+set drawbox
+set icons
+set relativenumber
+set previewer spread-preview-file
+set errorfmt "\033[1;38;2;188;63;60m%s\033[0m"
+set selectfmt "\033[7;38;2;71;162;237m"
+set visualfmt "\033[7;38;2;71;204;177m"
+set copyfmt "\033[7;38;2;230;230;170m"
+set cutfmt "\033[7;38;2;188;63;60m"
+set shell zsh
+set shellopts '-euy'
+set ifs "\n"
+set info custom
+
+cmd on-init :{{
+    cmd on-redraw %{{
+        if [ "$lf_width" -le 80 ]; then
+            lf -remote "send $id set ratios 1:2"
+        elif [ "$lf_width" -le 160 ]; then
+            lf -remote "send $id set ratios 1:2:3"
+        else
+            lf -remote "send $id set ratios 1:2:3:5"
+        fi
+    }}
+
+    on-redraw
+}}
+
+cmd on-load &{{
+    cd "$(dirname "$1")" || exit 1
+    [ "$(git rev-parse --is-inside-git-dir 2>/dev/null)" = false ] || exit 0
+
+    cmds=""
+
+    for file in "$@"; do
+        case "$file" in
+            */.git|*/.git/*) continue;;
+        esac
+
+        status=$(git status --porcelain --ignored -- "$file" | cut -c1-2 | head -n1)
+
+        if [ -n "$status" ]; then
+            cmds="${cmds}addcustominfo ${file} \"$status\"; "
+        else
+            cmds="${cmds}addcustominfo ${file} ''; "
+        fi
+    done
+
+    lf -remote "send $id :$cmds"
+}}
+
+cmd on-cd &{{
+    fmt="$(STARSHIP_SHELL= starship prompt | sed 's/\\/\\\\/g;s/"/\\"/g')"
+    lf -remote "send $id set promptfmt \"$fmt\""
+    lf -remote "send $id tty-write \"\033]0;${PWD/#$HOME/\~}(lf)\007\""
+}}
+
+cmd on-quit ${{
+    marks=~/.local/share/lf/marks
+    mkdir -p -- "${marks%/*}"
+    [ -f "$marks" ] && sed -i "/^'/d" "$marks"
+    echo "':$PWD" >> "$marks"
+}}
+
+cmd toggle-preview %{{
+    if [ "$lf_preview" = true ]; then
+        lf -remote "send $id :set preview false; set ratios 1:5"
+    else
+        lf -remote "send $id :set preview true; set ratios 1:2:3"
+    fi
+}}
+
+cmd fzf_search ${{
+    cmd="rg --column --line-number --no-heading --color=always --smart-case"
+    fzf --ansi --disabled --layout=reverse --header="Search in files" --delimiter=: \
+        --bind="start:reload([ -n {q} ] && $cmd -- {q} || true)" \
+        --bind="change:reload([ -n {q} ] && $cmd -- {q} || true)" \
+        --bind='enter:become(lf -remote "send $id select \"$(printf "%s" {1} | sed '\''s/\\/\\\\/g;s/"/\\"/g'\'')\"")' \
+        --preview='bat --color=always --highlight-line={2} -- {1}'
+}}
+
+cmd z %{{
+    result="$(zoxide query --exclude "$PWD" "$@" | sed 's/\\/\\\\/g;s/"/\\"/g')"
+    lf -remote "send $id cd \"$result\""
+}}
+
+cmd zi ${{
+    result="$(zoxide query -i | sed 's/\\/\\\\/g;s/"/\\"/g')"
+    lf -remote "send $id cd \"$result\""
+}}
+
+cmd follow-link %{{
+    lf -remote "send $id select \"$(readlink -- "$f" | sed 's/\\/\\\\/g;s/"/\\"/g')\""
+}}
+
+cmd select-type &{{
+    set -f
+    [ "$#" -eq 0 ] && exit
+    files="$(
+        find "$PWD" -mindepth 1 -maxdepth 1 -type "$1" $([ "$lf_hidden" = false ] && printf '%s\n' -not -name '.*') -print0 |
+        sed -z 's/\\/\\\\/g;s/"/\\"/g;s/\n/\\n/g;s/^/"/;s/$/"/' |
+        tr '\0' ' ')"
+
+    lf -remote "send $id :unselect; toggle $files"
+}}
+
+cmd select-dirs select-type d
+cmd select-files select-type f
+
+cmd bulk-rename ${{
+    old="$(mktemp)"
+    new="$(mktemp)"
+    trap 'rm -f -- "$old" "$new"' EXIT
+    if [ -n "$fs" ]; then
+        fs="$(basename -a -- $fs)"
+    else
+        fs="$(ls)"
+    fi
+    printf '%s\n' "$fs" > "$old"
+    printf '%s\n' "$fs" > "$new"
+    "${EDITOR:-less}" "$new"
+    [ "$(wc -l < "$new")" -ne "$(wc -l < "$old")" ] && exit
+    paste "$old" "$new" | while IFS= read -r names; do
+        src="$(printf '%s' "$names" | cut -f1)"
+        dst="$(printf '%s' "$names" | cut -f2)"
+        if [ "$src" = "$dst" ] || [ -e "$dst" ]; then
+            continue
+        fi
+        mv -- "$src" "$dst"
+    done
+    lf -remote "send $id unselect"
+}}
+
+cmd open ${{
+    case "$(file -b --mime-type -- "$f")" in
+        text/*|application/json|application/xml|inode/x-empty)
+            "${EDITOR:-less}" -- $fx
+            ;;
+        *)
+            if command -v xdg-open >/dev/null 2>&1; then
+                xdg-open $fx
+            else
+                less -- $fx
+            fi
+            ;;
+    esac
+}}
+cmd open-with-gui &"$@" $fx
+cmd open-with-tui $"$@" $fx
+cmd open-with-cli %"$@" $fx
+
+cmd choose-dir ${{
+    if [ "$LF_LEVEL" -ne 1 ]; then
+        exit 0
+    fi
+
+    out="${LF_SELECTED_DIR_PATH:-${XDG_RUNTIME_DIR:-/tmp}/lf-selected-dir}"
+    target="$PWD"
+    if [ -d "$f" ]; then
+        target="$f"
+    fi
+
+    mkdir -p "$(dirname "$out")"
+    if ! printf '%s\n' "$target" > "$out"; then
+        exit 1
+    fi
+
+    lf -remote "send $id quit"
+}}
+
+map gs :fzf_search
+map sg push :glob-select<space>
+map sG push :glob-unselect<space>
+map <gt> :shell-pipe
+map O push :open-with-gui<space>
+map o push :open-with-tui<space>
+map <c-o> push :open-with-cli<space>
+map Q quit
+map zi zi
+map y
+map yy copy
+map t
+map tp toggle-preview
+map tt tag-toggle
+map D choose-dir
+
+&[ "$LF_LEVEL" -eq 1 ] || lf -remote "send $id echoerr \"Warning: You're in a nested lf instance!\""
+on-cd

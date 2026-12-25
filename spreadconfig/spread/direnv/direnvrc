@@ -1,0 +1,93 @@
+# Cached `use guix` for direnv (analogous to nix-direnv):
+#   - Creates a GC root under `.direnv/guix/profile'
+#   - Caches `--search-paths' output keyed by inputs + Guix revision
+#   - Exports GUIX_ENVIRONMENT so Starship's $guix_shell indicator lights up
+
+use_guix() {
+  local cache_dir profile env_file hash_file key channels_file=""
+  local -a shell_args=() watched_files=()
+  local arg next_kind=""
+
+  for arg in "$@"; do
+    if [[ -n "$next_kind" ]]; then
+      if [[ "$next_kind" == "channels" ]]; then
+        channels_file="$arg"
+      else
+        shell_args+=("$arg")
+      fi
+      watched_files+=("$arg")
+      next_kind=""
+      continue
+    fi
+    case "$arg" in
+      -C|--channels)
+        next_kind="channels"
+        ;;
+      --channels=*)
+        channels_file="${arg#*=}"
+        watched_files+=("$channels_file")
+        ;;
+      -m|--manifest|-f|--file)
+        next_kind="file"
+        shell_args+=("$arg")
+        ;;
+      --manifest=*|--file=*)
+        watched_files+=("${arg#*=}")
+        shell_args+=("$arg")
+        ;;
+      *)
+        shell_args+=("$arg")
+        ;;
+    esac
+  done
+
+  if [[ -z "$channels_file" && -f channels.scm ]]; then
+    channels_file="channels.scm"
+  fi
+
+  for f in guix.scm manifest.scm channels.scm; do
+    watch_file "$f"
+    [[ -f "$f" ]] && watched_files+=("$f")
+  done
+  for f in "${watched_files[@]}"; do
+    watch_file "$f"
+  done
+
+  cache_dir="$(direnv_layout_dir)/guix"
+  profile="$cache_dir/profile"
+  env_file="$cache_dir/env.sh"
+  hash_file="$cache_dir/key.sha256"
+
+  key="$({
+    printf 'args:%s\0' "${shell_args[@]}"
+    if [[ -n "$channels_file" ]]; then
+      printf 'channels:%s\n' "$channels_file"
+    else
+      printf 'guix:%s\n' "$(readlink -f "$HOME/.config/guix/current" 2>/dev/null || command -v guix)"
+    fi
+    for f in "${watched_files[@]}"; do
+      if [[ -f "$f" ]]; then
+        printf 'file:%s\n' "$f"
+        sha256sum "$f"
+      fi
+    done
+  } | sha256sum | awk '{print $1}')"
+
+  if [[ ! -L "$profile" || ! -e "$profile" || ! -f "$env_file" || "$(cat "$hash_file" 2>/dev/null || true)" != "$key" ]]; then
+    mkdir -p "$cache_dir"
+    rm -f "$profile" "$env_file.tmp"
+    if [[ -n "$channels_file" ]]; then
+      log_status "use_guix: building cached profile via $channels_file"
+      guix time-machine -C "$channels_file" -- shell --root="$profile" "${shell_args[@]}" --search-paths > "$env_file.tmp"
+    else
+      log_status "use_guix: building cached profile"
+      guix shell --root="$profile" "${shell_args[@]}" --search-paths > "$env_file.tmp"
+    fi
+    printf 'export GUIX_ENVIRONMENT=%q\n' "$(readlink -f "$profile")" >> "$env_file.tmp"
+    mv "$env_file.tmp" "$env_file"
+    printf '%s\n' "$key" > "$hash_file"
+  fi
+
+  # shellcheck source=/dev/null
+  source "$env_file"
+}

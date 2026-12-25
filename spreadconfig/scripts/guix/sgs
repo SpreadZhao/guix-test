@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Spread Guix System wrapper (analogous to spreadconfig's `sns`).
+REPO="${SPREADCONFIG_REPO:-$HOME/workspaces/spreadconfig}"
+HOST="${SPREADCONFIG_HOST:-vm}"
+SYSTEM_FILE="$REPO/hosts/$HOST/system.scm"
+CHANNELS_FILE="$REPO/channels.scm"
+
+guix_bin() {
+  if [[ -x "$HOME/.config/guix/current/bin/guix" ]]; then
+    printf '%s\n' "$HOME/.config/guix/current/bin/guix"
+  else
+    command -v guix
+  fi
+}
+
+cmd="${1:-build}"
+shift || true
+
+GUIX="$(guix_bin)"
+
+case "$cmd" in
+  build)
+    exec "$GUIX" system -L "$REPO" build "$SYSTEM_FILE" "$@"
+    ;;
+  dry-run)
+    exec "$GUIX" system -L "$REPO" build --dry-run "$SYSTEM_FILE" "$@"
+    ;;
+  reconfigure|switch)
+    exec sudo "$GUIX" system -L "$REPO" reconfigure "$SYSTEM_FILE" "$@"
+    ;;
+  pull)
+    exec "$GUIX" pull -C "$CHANNELS_FILE" "$@"
+    ;;
+  generations)
+    exec "$GUIX" system list-generations "$@"
+    ;;
+  describe)
+    exec "$GUIX" describe "$@"
+    ;;
+  *)
+    echo "usage: sgs {build|dry-run|reconfigure|pull|generations|describe} [args...]" >&2
+    exit 2
+    ;;
+esac

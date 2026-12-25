@@ -1,0 +1,9 @@
+/vm/
+/.direnv/
+/result
+/result-*
+*.qcow2
+*.iso
+*.iso.sig
+*.fd
+*.sock

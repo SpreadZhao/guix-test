@@ -1,0 +1,43 @@
+# guix-test
+
+QEMU/KVM testbed and incremental GNU Guix + Nonguix migration repository.
+
+## Layout
+
+- `flake.nix`, `scripts/vm-*`, `scripts/guest-install.sh`: Host NixOS VM harness (`qemu`, OVMF UEFI, SSH/snapshot helpers). Local VM disks, ISOs, and SSH keys live under `vm/` (gitignored).
+- `spreadconfig/`: Pure GNU Guix configuration repository (mounted inside the VM at `~/workspaces/spreadconfig` via 9p, with no Nix or host VM files).
+  - `channels.scm`: Pinned `guix` + `nonguix` channels.
+  - `hosts/vm/system.scm`: VM host entrypoint inheriting `(spread system)` and attaching Guix Home via `guix-home-service-type`.
+  - `spread/`: Feature-oriented modules (`<feature>/{home,system}.scm` + assets) and self-maintained binary packages under `spread/packages/`.
+  - `manifest.scm` + `.envrc`: Pure Guix `direnv` devShell (`use guix -m manifest.scm`).
+  - `scripts/guix/sgs`: Guest system wrapper (`build`, `dry-run`, `reconfigure`, `pull`, `generations`, `describe`).
+
+## Reproduce on another NixOS host
+
+```sh
+git clone https://github.com/SpreadZhao/guix-test.git
+cd guix-test
+direnv allow
+vm-setup
+```
+
+1. Boot the Guix 1.5.0 Live ISO with `vm-install`.
+2. In the ISO console, enable root SSH and run the automated installer:
+   ```sh
+   mkdir -p /host && mount -t 9p -o trans=virtio,version=9p2000.L host-repo /host
+   bash /host/scripts/guest-install.sh --enable-ssh
+   ```
+   Then from the host (or directly in the ISO console):
+   ```sh
+   vm-ssh --root 'bash /host/scripts/guest-install.sh'
+   ```
+3. Power off the installer and start the installed VM:
+   ```sh
+   vm-run
+   ```
+   Inside the VM (`spreadzhao` password `1`, or passwordless `vm-ssh`):
+   ```sh
+   sgs pull
+   cd ~/workspaces/spreadconfig && direnv allow
+   nvim --headless "+Lazy! sync" +qa
+   ```

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="${GUIX_TEST_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+VM_DIR="$ROOT/vm"
+SSH_KEY="$VM_DIR/id_ed25519"
+SSH_PORT="${VM_SSH_PORT:-2222}"
+SSH_USER="spreadzhao"
+EXTRA_SSH=()
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --root)
+      SSH_USER="root"
+      shift
+      ;;
+    --proxy)
+      EXTRA_SSH+=(-R 7897:127.0.0.1:7897)
+      shift
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+exec ssh \
+  -i "$SSH_KEY" \
+  -p "$SSH_PORT" \
+  -o StrictHostKeyChecking=no \
+  -o UserKnownHostsFile=/dev/null \
+  -o LogLevel=ERROR \
+  "${EXTRA_SSH[@]}" \
+  "${SSH_USER}@127.0.0.1" \
+  "$@"

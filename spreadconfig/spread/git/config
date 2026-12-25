@@ -1,0 +1,9 @@
+[user]
+	name = SpreadZhao
+	email = spreadzhao@outlook.com
+
+[pull]
+	rebase = true
+
+[rebase]
+	autoStash = true
