@@ -13,6 +13,7 @@
   #:use-module (gnu services networking)
   #:use-module (gnu services ssh)
   #:use-module (nonguix)
+  #:use-module (spread secrets system)
   #:export (%base-spread-user
             %base-spread-system))
 
@@ -82,4 +83,5 @@
                               (substitute-urls
                                (cons "https://cache-cdn.guix.moe"
                                      %nonguix-substitute-urls)))))
+      (secrets-system-services)
       %base-services))))

@@ -1,4 +1,4 @@
-;; Pinned Guix + Nonguix channels (Nonguix Cuirass eval 14488, linux-7.3.9 cached).
+;; Pinned Guix + Nonguix + sops-guix channels (Nonguix Cuirass eval 14488).
 (list (channel
         (name 'guix)
         (url "https://codeberg.org/guix/guix.git")
@@ -18,4 +18,14 @@
          (make-channel-introduction
           "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
           (openpgp-fingerprint
-           "2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5")))))
+           "2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5"))))
+      (channel
+        (name 'sops-guix)
+        (url "https://github.com/fishinthecalculator/sops-guix.git")
+        (branch "main")
+        (commit "c3045852cec9e1d4ffa125661789ed22a673cffb")
+        (introduction
+         (make-channel-introduction
+          "0bbaf1fdd25266c7df790f65640aaa01e6d2dbc9"
+          (openpgp-fingerprint
+           "8D10 60B9 6BB8 292E 829B  7249 AED4 1CC1 93B7 01E2")))))

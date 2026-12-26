@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Passwords are read by age from the terminal, never by this script.
+set -euo pipefail
+umask 077
+
+die() {
+  echo "sops-key: $*" >&2
+  exit 1
+}
+
+usage() {
+  echo "usage: sops-key init [--root /mnt]"
+  echo "       sops-key edit [FILE]"
+  echo "  init: decrypt the repository age identity and install it on this machine."
+  echo "  edit: edit a SOPS file (default: secrets/secrets.yaml) as the current user."
+}
+
+mode=${1:-}
+if [[ $mode == --help || $mode == -h ]]; then
+  usage
+  exit 0
+fi
+if [[ $mode != init && $mode != edit ]]; then
+  usage >&2
+  exit 2
+fi
+shift
+
+repo="${SPREADCONFIG_REPO:-$(cd -- "$(dirname -- "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)}"
+encrypted_key="$repo/secrets/shared-age-key.age"
+secrets_file="$repo/secrets/secrets.yaml"
+
+private=
+cleanup() {
+  if [[ -n $private ]]; then
+    rm -rf -- "$private"
+  fi
+}
+
+setup_private_dir() {
+  # Plaintext identity lives only in private tmpfs and is removed on exit.
+  trap cleanup EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  private=$(mktemp -d /dev/shm/spreadconfig-sops.XXXXXXXX)
+}
+
+verify() {
+  # Prove this key alone decrypts the target SOPS file.
+  env -i PATH="$PATH" HOME="$private" SOPS_AGE_KEY_FILE="$1" \
+    sops decrypt -- "$2" >/dev/null
+}
+
+read_installed_key() {
+  local key_path=$1
+  local out_path=$2
+  if sudo test -L "$key_path" || ! sudo test -f "$key_path"; then
+    die "existing path is not a regular file: $key_path"
+  fi
+  # The destination is intentionally owned by the invoking user in private tmpfs.
+  # shellcheck disable=SC2024
+  sudo cat -- "$key_path" >"$out_path"
+}
+
+if [[ $mode == edit ]]; then
+  if [[ $# -eq 1 && ($1 == --help || $1 == -h) ]]; then
+    usage
+    exit 0
+  fi
+  if [[ ${1:-} == -- ]]; then
+    shift
+  elif [[ ${1:-} == -* ]]; then
+    die "unknown option: $1"
+  fi
+  [[ $# -le 1 ]] || die "invalid arguments."
+  target_file=${1-$secrets_file}
+  [[ -n $target_file ]] || die "target file path cannot be empty."
+
+  for tool in sops sudo; do
+    command -v "$tool" >/dev/null 2>&1 || die "missing command: $tool"
+  done
+
+  dest=/var/lib/spreadconfig/age/key.txt
+  sudo -v
+  if ! sudo test -e "$dest" && ! sudo test -L "$dest"; then
+    die "missing $dest; run 'sops-key init' first."
+  fi
+
+  setup_private_dir
+  read_installed_key "$dest" "$private/key.txt"
+
+  rc=0
+  env -u SOPS_AGE_KEY -u SOPS_AGE_KEY_CMD SOPS_AGE_KEY_FILE="$private/key.txt" \
+    sops edit -- "$target_file" || rc=$?
+  if [[ $rc -eq 200 ]]; then
+    exit 0
+  fi
+  if [[ $rc -ne 0 ]]; then
+    exit "$rc"
+  fi
+  verify "$private/key.txt" "$target_file"
+  exit 0
+fi
+
+if [[ $# -eq 1 && ($1 == --help || $1 == -h) ]]; then
+  usage
+  exit 0
+fi
+
+target_root=/
+if [[ $# -eq 2 && $1 == --root ]]; then
+  target_root=$2
+  shift 2
+fi
+[[ $# -eq 0 && $target_root == /* && -d $target_root ]] || die "invalid arguments or target root."
+while [[ $target_root == */ && $target_root != / ]]; do
+  target_root="${target_root%/}"
+done
+
+dest="${target_root%/}/var/lib/spreadconfig/age/key.txt"
+
+for tool in age age-keygen sops sudo; do
+  command -v "$tool" >/dev/null 2>&1 || die "missing command: $tool"
+done
+
+[[ -f $encrypted_key ]] || die "missing $encrypted_key; sync the complete repository first."
+[[ -f $secrets_file ]] || die "missing $secrets_file; sync the complete repository first."
+
+install_key() {
+  sudo install -d -o root -g root -m 0700 "$(dirname -- "$dest")"
+  sudo install -o root -g root -m 0600 "$private/key.txt" "$dest"
+}
+
+activate_secrets() {
+  if [[ $target_root == / ]] && command -v herd >/dev/null 2>&1; then
+    if sudo herd status sops-secrets >/dev/null 2>&1; then
+      sudo herd start sops-secrets
+    fi
+  fi
+}
+
+sudo -v
+setup_private_dir
+if sudo test -e "$dest" || sudo test -L "$dest"; then
+  read_installed_key "$dest" "$private/existing.txt"
+  verify "$private/existing.txt" "$secrets_file" || die "existing key cannot decrypt $secrets_file; refusing to overwrite it."
+  sudo chown root:root "$(dirname -- "$dest")" "$dest"
+  sudo chmod 0700 "$(dirname -- "$dest")"
+  sudo chmod 0600 "$dest"
+  echo "Already initialized: $dest"
+  activate_secrets
+  exit 0
+fi
+
+age --decrypt -o "$private/key.txt" "$encrypted_key"
+age-keygen -y "$private/key.txt" >/dev/null
+verify "$private/key.txt" "$secrets_file"
+install_key
+echo "Initialized: $dest (root:root, 0600)."
+activate_secrets
