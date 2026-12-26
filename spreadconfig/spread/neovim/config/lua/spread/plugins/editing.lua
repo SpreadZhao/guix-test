@@ -1,15 +1,19 @@
 return {
 	{
-		-- Queries only; parsers come prebuilt from Guix TREE_SITTER_GRAMMAR_PATH
-		-- so no C compiler or :TSInstall build step is needed.
 		"nvim-treesitter/nvim-treesitter",
 		branch = "main",
 		lazy = false,
-		config = function(plugin)
-			local runtime = plugin.dir .. "/runtime"
-			if vim.uv.fs_stat(runtime) then
-				vim.opt.rtp:append(runtime)
+		build = function(plugin)
+			if require("spread.treesitter").can_compile() then
+				require("lazy").load({ plugins = { plugin.name } })
+				local ok = require("nvim-treesitter").update():wait(600000)
+				if not ok then
+					error("nvim-treesitter update failed for one or more parsers")
+				end
 			end
+		end,
+		config = function()
+			require("nvim-treesitter").setup({})
 
 			local group = vim.api.nvim_create_augroup("spread-treesitter", { clear = true })
 			vim.api.nvim_create_autocmd("FileType", {

@@ -39,5 +39,9 @@ vm-setup
    ```sh
    sgs pull
    cd ~/workspaces/spreadconfig && direnv allow
-   nvim --headless "+Lazy! sync" +qa
+   nvim --headless "+Lazy! restore" +qa
+   guix shell -L ~/workspaces/spreadconfig \
+     -e '(@ (gnu packages commencement) gcc-toolchain)' \
+     -e '(@ (spread packages tree-sitter-cli) tree-sitter-cli)' -- \
+     nvim --headless -c 'lua require("spread.treesitter").sync()' +qa
    ```
