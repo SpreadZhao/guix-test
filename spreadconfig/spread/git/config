@@ -7,3 +7,7 @@
 
 [rebase]
 	autoStash = true
+
+[diff "gpg"]
+	textconv = gpg --quiet --no-tty --decrypt
+	cachetextconv = false
