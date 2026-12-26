@@ -10,7 +10,7 @@ QEMU/KVM testbed and incremental GNU Guix + Nonguix migration repository. See [P
   - `hosts/vm/system.scm`: VM host entrypoint inheriting `(spread system)` and attaching Guix Home via `guix-home-service-type`.
   - `spread/`: Feature-oriented modules (`<feature>/{home,system}.scm` + assets) and self-maintained binary packages under `spread/packages/`.
   - `manifest.scm` + `.envrc`: Pure Guix `direnv` devShell (`use guix -m manifest.scm`).
-  - `scripts/guix/sgs`: Guest system wrapper (`build`, `dry-run`, `reconfigure`, `pull`, `generations`, `describe`).
+  - `scripts/guix/sgs`: Guest system and agents wrapper (`build`, `dry-run`, `reconfigure`, `pull`, `generations`, `describe`, `agents {build|dry-run|switch|generations|roll-back}`).
 
 ## Reproduce on another NixOS host
 
@@ -39,6 +39,7 @@ vm-setup
    ```sh
    sgs pull
    cd ~/workspaces/spreadconfig && direnv allow
+   sgs agents switch
    nvim --headless "+Lazy! restore" +qa
    guix shell -L ~/workspaces/spreadconfig \
      -e '(@ (gnu packages commencement) gcc-toolchain)' \
