@@ -6,11 +6,13 @@ QEMU/KVM testbed and incremental GNU Guix + Nonguix migration repository. See [P
 
 - `flake.nix`, `scripts/vm-*`, `scripts/guest-install.sh`: Host NixOS VM harness (`qemu`, OVMF UEFI, SSH/snapshot helpers). Local VM disks, ISOs, and SSH keys live under `vm/` (gitignored).
 - `spreadconfig/`: Pure GNU Guix configuration repository (mounted inside the VM at `~/workspaces/spreadconfig` via 9p, with no Nix or host VM files).
-  - `channels.scm`: Pinned `guix` + `nonguix` channels.
+  - `channels.scm`: Pinned `guix`, `nonguix`, and `sops-guix` channels.
   - `hosts/vm/system.scm`: VM host entrypoint inheriting `(spread system)` and attaching Guix Home via `guix-home-service-type`.
   - `spread/`: Feature-oriented modules (`<feature>/{home,system}.scm` + assets) and self-maintained binary packages under `spread/packages/`.
+  - `secrets/` + `.sops.yaml`: VM-only dummy SOPS/age test fixtures (`shared-age-key.age` passphrase `1`); replace with real secrets before bare-metal use.
   - `manifest.scm` + `.envrc`: Pure Guix `direnv` devShell (`use guix -m manifest.scm`).
   - `scripts/guix/sgs`: Guest system and agents wrapper (`build`, `dry-run`, `reconfigure`, `pull`, `generations`, `describe`, `agents {build|dry-run|switch|generations|roll-back}`).
+  - `scripts/guix/sops-key`: `init` decrypts `secrets/shared-age-key.age` to `/var/lib/spreadconfig/age/key.txt` (`root:root 0600`) and starts `sops-secrets`; `edit [FILE]` runs `sops edit` as the current user.
 
 ## Reproduce on another NixOS host
 
@@ -39,6 +41,7 @@ vm-setup
    ```sh
    sgs pull
    cd ~/workspaces/spreadconfig && direnv allow
+   sops-key init   # VM fixture passphrase: 1
    sgs agents switch
    nvim --headless "+Lazy! restore" +qa
    guix shell -L ~/workspaces/spreadconfig \

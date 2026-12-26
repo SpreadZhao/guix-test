@@ -14,6 +14,7 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
   1. `repo-link`: pure user dotfiles and scripts with no store/theme interpolation (hot-edit without `reconfigure`).
   2. `template-file`: single-pass `@KEY@` UTF-8 templates injecting `(spread theme)` colors or `/gnu/store` paths (immutable, rolls back with generations; `shell-quote` / `toml-string` helpers included).
   3. `local-file`: system, early-boot, or privileged files (`/etc/*`, SSH keys, PAM, udev).
+- **Runtime secrets (`sops-guix` + `age`)**: Root's Shepherd decrypts structured subtrees from `spreadconfig/secrets/secrets.yaml` directly into `/run/secrets/` (`ramfs`, `0400`) without a template layer. The master age identity lives outside `/gnu/store` at `/var/lib/spreadconfig/age/key.txt` (`root:root 0600`, provisioned once via `sops-key init`) so unprivileged user processes cannot read it.
 - **Zero global compilers, LSPs, or formatters**: Language toolchains live in per-project Guix devShells via cached `direnv` `use_guix` (`manifest.scm` + `.envrc`). Guix installs `neovim` in Home and supplies `tree-sitter-cli` on demand in a temporary `guix shell`. `lazy.nvim` (`lazy-lock.json`) manages plugins, `nvim-treesitter` installs parsers and queries under `~/.local/share/nvim/site/`, and `blink.cmp` uses its prebuilt fuzzy matcher.
 - **Host/guest isolation**: Host NixOS QEMU tooling (`flake.nix`, `scripts/vm-*`, `vm/`) stays at the repository root; 9p mounts only `spreadconfig/` to `~/workspaces/spreadconfig` inside the VM.
 
@@ -45,17 +46,22 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
 - Packaged `codex` (`0.180.0`, static musl with completions), `claude-code` (`2.1.358`, bare CLI), and `antigravity-cli` (`1.6.5`, installed as `agy`) under `spreadconfig/spread/packages/`.
 - Added an independent Guix profile (`$SPREADCONFIG_AGENTS_PROFILE`) managed via `sgs agents build|dry-run|switch|generations|roll-back`, with post-switch restart hooks for running `agy` shared servers and `codex` app-server daemons.
 - Exposed per-account Home wrappers (`codex-{spreadzhao,supazodiac}`, `agy-{spreadzhao,supazodiac}`) and bare `claude` under `~/.local/bin`; raw `codex` and `agy` stay off `PATH`.
-- Seeded `codex` `config.toml` and `antigravity` `settings.json` (`sharedServer: "auto-start"`, no background user service) once per account profile via `home-activation-service-type` so later runtime edits are preserved. `claude` configuration stays deferred to Stage 2 secrets.
+- Seeded `codex` `config.toml` and `antigravity` `settings.json` (`sharedServer: "auto-start"`, no background user service) once per account profile via `home-activation-service-type` so later runtime edits are preserved. `claude` runs without seeded configuration.
 
-### Stage 2: Secrets and Shepherd service governance (Next)
-- Adopt `sops-guix` + `age` (`/var/lib/sops-nix/key.txt` or `/var/lib/spreadconfig/age/key.txt`) for runtime secret templates (`gh-hosts.yml`, `claude-settings.json`).
-  - Constraint: `sops-guix` decrypts after boot, unlike `sops-nix`'s `neededForUsers`; keep login passwords managed via `passwd` rather than `neededForUsers`.
-- Migrate `gnupg`, `gpg-agent`, and `pass`.
-- Inspect Shepherd dependencies (`guix system shepherd-graph`) and plan `libsystemd` removal or replacement for `sni-watcher`, `pass-secret-portal`, and `psst-auth`.
+### Stage 2: Secrets, GPG/Pass, and Shepherd governance (Done)
+- Added pinned `sops-guix` channel (`c304585`), system `sops-secrets-service-type` (`spread/secrets/system.scm`) decrypting `gh-hosts` to `/run/secrets/gh-hosts` on `ramfs`, and `age`, `sops`, and `ssh-to-age` in Home (`spread/secrets/home.scm`).
+- Added `scripts/guix/sops-key`: `sops-key init [--root /mnt]` decrypts `secrets/shared-age-key.age` in `/dev/shm`, verifies it against `secrets/secrets.yaml`, installs `/var/lib/spreadconfig/age/key.txt` (`root:root 0600`), and starts `sops-secrets`; `sops-key edit [FILE]` copies the installed key into `/dev/shm` so `sops edit` runs as the current user (preserving Neovim config and file ownership). Set `SUDO_EDITOR=nvim` in `spread/neovim/home.scm` so `sudoedit` (`se`) also uses Neovim.
+  - Constraint: `sops-guix` decrypts after `user-processes`, so login passwords stay managed via `passwd` rather than `neededForUsers`. Missing `/var/lib/spreadconfig/age/key.txt` fails only `sops-secret-*` without blocking `sgs reconfigure` or login.
+  - Repository `secrets/` holds VM-only dummy test fixtures (passphrase `1`); `claude` remains unconfigured.
+- Migrated `github-cli` (`spread/gh/home.scm`, repo-linked `config.yml` and out-of-store `hosts.yml` symlink to `/run/secrets/gh-hosts`), `gnupg` + `home-gpg-agent-service-type` (`spread/gnupg/home.scm`, `pinentry-tty` for headless/TTY sessions and `GPG_TTY` in interactive `zsh`), `password-store` (`spread/pass/home.scm`), and `git` `[diff "gpg"]` textconv.
+- Audited `guix system shepherd-graph` and Stage 3 `libsystemd` dependencies:
+  - System graph shows `file-system-/run/secrets -> sops-secret-gh-hosts -> sops-secrets` and `user-homes -> vm-workspaces-dir -> 9p mount` ordering.
+  - Guix `elogind 257.14` provides `libelogind.pc` (`-I.../include/elogind -lelogind`) exporting `sd_bus_*` (306 symbols) and `sd_event_*` (82 symbols), so both `sni-watcher` (`sd-bus.h`) and `pass-secret-portal` (`sd-bus.h` + `sd-event.h`) can compile against `libelogind` directly in Stage 3 without rewriting their event loops.
+  - `psst` (`psst-pinentry`, `psst-polkit-agent`) uses Rust `zbus` without direct `libsystemd` calls; `pass-secret-service` is a Python D-Bus service (evaluate packaging it vs Guix's `secretsd` in Stage 3).
 
-### Stage 3: Wayland desktop (`spread-dwl`)
+### Stage 3: Wayland desktop (`spread-dwl`) (Next)
 - System services: `greetd`, `pipewire` + `wireplumber`, user D-Bus session, `xdg-desktop-portal` (+ `wlr`/`gtk`).
-- Custom packages under `spread/packages/`: `spread-dwl`, `spread-slstatus`, and `xwayland-satellite` (with the 2 custom patches from Nix `spreadconfig`).
+- Custom packages under `spread/packages/`: `spread-dwl`, `spread-slstatus`, `xwayland-satellite` (with the 2 custom patches from Nix `spreadconfig`), `sni-watcher` and `pass-secret-portal` (linked against `libelogind`), and `psst` (or Wayland pinentry upgrade for `spread/gnupg/home.scm`).
 - User Shepherd session orchestration: `dwl-session`, `kanshi`, `fnott`, `swayidle`, `sni-watcher`, `pass-secret-portal`, clipboard history.
 - Terminal and launcher stack: `foot`, `fuzzel`, `fnott`, `swaylock`, `swayidle`, `kanshi`, fonts, GTK/darkman.
 - Upgrade `lf` (`footclient`, `wl-copy`, `gio trash`, desktop entry) and `spread-preview-file` (`chafa`, `ffmpegthumbnailer`, `pdftoppm`, `imagemagick`).
