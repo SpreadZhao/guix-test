@@ -19,7 +19,8 @@
    (simple-service 'spread-neovim-env
                    home-environment-variables-service-type
                    '(("EDITOR" . "nvim")
-                     ("VISUAL" . "nvim")))
+                     ("VISUAL" . "nvim")
+                     ("SUDO_EDITOR" . "nvim")))
    (simple-service 'spread-neovim-config
                    home-xdg-configuration-files-service-type
                    `(("nvim" ,(repo-link "spread/neovim/config"))))))
