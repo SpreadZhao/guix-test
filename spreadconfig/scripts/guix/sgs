@@ -6,6 +6,11 @@ REPO="${SPREADCONFIG_REPO:-$HOME/workspaces/spreadconfig}"
 HOST="${SPREADCONFIG_HOST:-vm}"
 SYSTEM_FILE="$REPO/hosts/$HOST/system.scm"
 CHANNELS_FILE="$REPO/channels.scm"
+AGENTS_MANIFEST="$REPO/spread/agents/manifest.scm"
+AGENTS_PROFILE="${SPREADCONFIG_AGENTS_PROFILE:-${XDG_STATE_HOME:-$HOME/.local/state}/spreadconfig/profiles/agents}"
+while [[ $AGENTS_PROFILE == */ && $AGENTS_PROFILE != / ]]; do
+  AGENTS_PROFILE="${AGENTS_PROFILE%/}"
+done
 
 guix_bin() {
   if [[ -x "$HOME/.config/guix/current/bin/guix" ]]; then
@@ -13,6 +18,212 @@ guix_bin() {
   else
     command -v guix
   fi
+}
+
+agent_version() {
+  local profile=$1 pkg=$2
+  "$GUIX" package -p "$profile" -I "^${pkg}$" 2>/dev/null | awk 'NR == 1 { print $2 }'
+}
+
+agy_update_servers() {
+  local agents_profile=$1 agy_bin=$2 agy_changed=$3
+  local agy_version profiles_dir profile_dir profile_name
+  local status_output line status mode running_version running_exe active_turns
+
+  agy_version=$(agent_version "$agents_profile" antigravity-cli || true)
+  profiles_dir="${XDG_DATA_HOME:-$HOME/.local/share}/antigravity/profiles"
+  [[ -d $profiles_dir ]] || return 0
+
+  for profile_dir in "$profiles_dir"/*; do
+    [[ -d $profile_dir ]] || continue
+    profile_name=${profile_dir##*/}
+
+    status_output=$(WSL_INTEROP=1 ANTIGRAVITY_GEMINI_DIR="$profile_dir" \
+      "$agy_bin" --gemini_dir="$profile_dir" server status 2>/dev/null || true)
+
+    status=
+    mode=
+    running_version=
+    running_exe=
+    active_turns=
+    while IFS= read -r line; do
+      case $line in
+        "Status: "*) status=${line#Status: } ;;
+        "Mode: "*) mode=${line#Mode: } ;;
+        "Version: "*) running_version=${line#Version: } ;;
+        "Executable: "*) running_exe=${line#Executable: } ;;
+        "Active turns: "*) active_turns=${line#Active turns: } ;;
+      esac
+    done <<<"$status_output"
+
+    [[ $status == running ]] || continue
+
+    if [[ -n $running_exe && $running_exe -ef $agy_bin ]]; then
+      continue
+    fi
+    if [[ -z $running_exe ]] && ((agy_changed == 0)) && [[ -n $agy_version && $running_version == "$agy_version" ]]; then
+      continue
+    fi
+
+    if [[ $active_turns == 0 ]]; then
+      echo "sgs: agy ($profile_name): restarting ${mode:-shared} server to ${agy_version:-latest}"
+      if ! (
+        umask 077
+        WSL_INTEROP=1 ANTIGRAVITY_GEMINI_DIR="$profile_dir" \
+          "$agy_bin" --gemini_dir="$profile_dir" server restart
+      ); then
+        echo "sgs: agy ($profile_name): server restart failed" >&2
+      fi
+      continue
+    fi
+
+    if [[ ! -t 0 ]]; then
+      echo "sgs: agy ($profile_name): server has active turns (${active_turns:-unknown}); run 'agy-$profile_name server restart' manually" >&2
+      continue
+    fi
+
+    echo "sgs: agy ($profile_name): server has active turns (${active_turns:-unknown}); confirm restart to ${agy_version:-latest}"
+    if ! (
+      umask 077
+      WSL_INTEROP=1 ANTIGRAVITY_GEMINI_DIR="$profile_dir" \
+        "$agy_bin" --gemini_dir="$profile_dir" server restart
+    ); then
+      echo "sgs: agy ($profile_name): server restart skipped or failed" >&2
+    fi
+  done
+}
+
+codex_update_daemons() {
+  local agents_profile=$1 codex_bin=$2 codex_changed=$3
+  local codex_version profiles_dir codex_home profile_name
+  local pkg_dir sock current_target installed_version running_version version_json
+
+  codex_version=$(agent_version "$agents_profile" codex || true)
+  profiles_dir="${XDG_DATA_HOME:-$HOME/.local/share}/codex/profiles"
+  [[ -d $profiles_dir ]] || return 0
+
+  for codex_home in "$profiles_dir"/*; do
+    [[ -d $codex_home ]] || continue
+    profile_name=${codex_home##*/}
+    pkg_dir="$codex_home/packages/app-server-daemon"
+    sock="$codex_home/app-server-control/app-server-control.sock"
+    if [[ ! -d $pkg_dir && ! -S $sock ]]; then
+      continue
+    fi
+
+    current_target=$(readlink -f "$pkg_dir/current" 2>/dev/null || true)
+    installed_version=
+    if [[ -r $pkg_dir/current/codex-package.json ]] && command -v jq >/dev/null 2>&1; then
+      installed_version=$(jq -r '.version // empty' "$pkg_dir/current/codex-package.json" 2>/dev/null || true)
+    fi
+
+    if ((codex_changed == 0)) && [[ $current_target != /gnu/store/* && -n $codex_version && $installed_version == "$codex_version" ]]; then
+      running_version=
+      if [[ -S $sock ]] && command -v jq >/dev/null 2>&1; then
+        version_json=$(env -u CODEX_SQLITE_HOME CODEX_HOME="$codex_home" CODEX_CLI_PATH="$codex_bin" \
+          "$codex_bin" app-server daemon version 2>/dev/null || true)
+        running_version=$(jq -r '.appServerVersion // empty' <<<"$version_json" 2>/dev/null || true)
+      fi
+      if [[ -z $running_version || $running_version == "$codex_version" ]]; then
+        continue
+      fi
+    fi
+
+    if [[ ! -S $sock ]]; then
+      echo "sgs: codex ($profile_name): updating daemon to ${codex_version:-latest}"
+      if ! (
+        umask 077
+        env -u CODEX_SQLITE_HOME CODEX_HOME="$codex_home" CODEX_CLI_PATH="$codex_bin" \
+          "$codex_bin" app-server daemon update --from-cli --yes
+      ); then
+        echo "sgs: codex ($profile_name): daemon update failed" >&2
+      fi
+    else
+      if [[ ! -t 0 ]]; then
+        echo "sgs: codex ($profile_name): daemon running; run 'codex-$profile_name app-server daemon update --from-cli' manually" >&2
+        continue
+      fi
+
+      echo "sgs: codex ($profile_name): daemon running; confirm update to ${codex_version:-latest}"
+      if ! (
+        umask 077
+        env -u CODEX_SQLITE_HOME CODEX_HOME="$codex_home" CODEX_CLI_PATH="$codex_bin" \
+          "$codex_bin" app-server daemon update --from-cli
+      ); then
+        echo "sgs: codex ($profile_name): daemon update skipped or failed" >&2
+      fi
+    fi
+  done
+}
+
+agents_post_switch() {
+  local previous=$1 target=$2
+  local agy_changed=0 codex_changed=0
+
+  [[ -n $target ]] || return 0
+
+  "$GUIX" package -p "$AGENTS_PROFILE" -I
+
+  if [[ -n $previous && ! $previous/bin/agy -ef $target/bin/agy ]]; then
+    agy_changed=1
+  fi
+  if [[ -x $target/bin/agy ]]; then
+    agy_update_servers "$AGENTS_PROFILE" "$target/bin/agy" "$agy_changed"
+  fi
+
+  if [[ -n $previous && ! $previous/bin/codex -ef $target/bin/codex ]]; then
+    codex_changed=1
+  fi
+  if [[ -x $target/bin/codex ]]; then
+    codex_update_daemons "$AGENTS_PROFILE" "$target/bin/codex" "$codex_changed"
+  fi
+}
+
+run_agents() {
+  local action="${1:-build}"
+  shift || true
+
+  case "$action" in
+    build)
+      exec "$GUIX" build -L "$REPO" -m "$AGENTS_MANIFEST" "$@"
+      ;;
+    dry-run)
+      exec "$GUIX" package -L "$REPO" -p "$AGENTS_PROFILE" -m "$AGENTS_MANIFEST" --dry-run "$@"
+      ;;
+    switch)
+      local previous target
+      mkdir -p -- "$(dirname -- "$AGENTS_PROFILE")"
+      exec 9>"${AGENTS_PROFILE}.lock"
+      flock 9
+      previous=$(readlink -e "$AGENTS_PROFILE" || true)
+      "$GUIX" package -L "$REPO" -p "$AGENTS_PROFILE" -m "$AGENTS_MANIFEST" "$@"
+      target=$(readlink -e "$AGENTS_PROFILE" || true)
+      exec 9>&-
+      agents_post_switch "$previous" "$target"
+      ;;
+    generations)
+      exec "$GUIX" package -p "$AGENTS_PROFILE" --list-generations "$@"
+      ;;
+    roll-back)
+      if [[ ! -L $AGENTS_PROFILE && ! -e $AGENTS_PROFILE ]]; then
+        echo "sgs: agents profile not found: $AGENTS_PROFILE" >&2
+        exit 1
+      fi
+      local previous target
+      mkdir -p -- "$(dirname -- "$AGENTS_PROFILE")"
+      exec 9>"${AGENTS_PROFILE}.lock"
+      flock 9
+      previous=$(readlink -e "$AGENTS_PROFILE" || true)
+      "$GUIX" package -p "$AGENTS_PROFILE" --roll-back "$@"
+      target=$(readlink -e "$AGENTS_PROFILE" || true)
+      exec 9>&-
+      agents_post_switch "$previous" "$target"
+      ;;
+    *)
+      echo "usage: sgs agents {build|dry-run|switch|generations|roll-back} [args...]" >&2
+      exit 2
+      ;;
+  esac
 }
 
 cmd="${1:-build}"
@@ -27,7 +238,7 @@ case "$cmd" in
   dry-run)
     exec "$GUIX" system -L "$REPO" build --dry-run "$SYSTEM_FILE" "$@"
     ;;
-  reconfigure|switch)
+  reconfigure | switch)
     exec sudo "$GUIX" system -L "$REPO" reconfigure "$SYSTEM_FILE" "$@"
     ;;
   pull)
@@ -39,8 +250,11 @@ case "$cmd" in
   describe)
     exec "$GUIX" describe "$@"
     ;;
+  agents)
+    run_agents "$@"
+    ;;
   *)
-    echo "usage: sgs {build|dry-run|reconfigure|pull|generations|describe} [args...]" >&2
+    echo "usage: sgs {build|dry-run|reconfigure|pull|generations|describe|agents} [args...]" >&2
     exit 2
     ;;
 esac
