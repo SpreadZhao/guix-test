@@ -17,6 +17,7 @@
             theme-bright-blue
             theme-bright-white
             theme-bright-yellow
+            theme-transparent
             theme-radius
             font-sans
             font-mono
@@ -46,6 +47,7 @@
 (define theme-bright-white      "#ffffff")
 (define theme-bright-yellow     "#ffc66d")
 
+(define theme-transparent       "00000000")
 (define theme-radius            "0")
 
 (define font-sans               "Noto Sans")
@@ -92,7 +94,8 @@
 (define %theme-all-replacements
   (append %theme-replacements
           %theme-hex-replacements
-          `(("@theme_radius@"   . ,theme-radius)
+          `(("@theme_transparent@" . ,theme-transparent)
+            ("@theme_radius@"      . ,theme-radius)
             ("@font_sans@"      . ,font-sans)
             ("@font_mono@"      . ,font-mono)
             ("@font_serif@"     . ,font-serif)

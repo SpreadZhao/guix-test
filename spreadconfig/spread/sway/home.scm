@@ -1,10 +1,15 @@
-;;; Sway compositor, i3status-rust, sworkstyle, xwayland-satellite, and session
-;;; Shepherd services.
+;;; Sway compositor, i3status-rust, sworkstyle, xwayland-satellite, swayidle,
+;;; screenshot helpers, shmooz, and session Shepherd services.
 
 (define-module (spread sway home)
   #:use-module (gnu home services)
   #:use-module (gnu home services shepherd)
+  #:use-module (gnu packages admin)
+  #:use-module (gnu packages base)
   #:use-module (gnu packages gnome)
+  #:use-module (gnu packages image)
+  #:use-module (gnu packages linux)
+  #:use-module (gnu packages ocr)
   #:use-module (gnu packages rust-apps)
   #:use-module (gnu packages web)
   #:use-module (gnu packages window-management)
@@ -12,29 +17,67 @@
   #:use-module (gnu services)
   #:use-module (guix gexp)
   #:use-module (spread files)
+  #:use-module (spread packages shmooz)
   #:use-module (spread packages sworkstyle)
+  #:use-module (spread packages wayfreeze)
   #:export (sway-home-services))
 
-(define %toggle-monitor-desktop
-  (plain-file
-   "toggle_monitor.desktop"
-   (string-append
-    "[Desktop Entry]\n"
-    "Name=Toggle Monitor\n"
-    "Comment=Enable or disable a connected display\n"
-    "Exec=" %repo-runtime-dir "/spread/sway/scripts/toggle_output.sh\n"
-    "Type=Application\n")))
+(define (swayidle-command-gexp)
+  (let ((swaymsg (file-append sway "/bin/swaymsg")))
+    #~(let* ((turn-off (string-append #$swaymsg " \"output * power off\""))
+             (restore (string-append #$swaymsg " \"output * power on\""))
+             (is-locked
+              (string-append #$(file-append procps "/bin/pgrep")
+                             " -u \"$(" #$(file-append coreutils "/bin/id")
+                             " -u)\" -f '^([^ ]*/)?swaylock( |$)' > /dev/null"))
+             (lock-cmd
+              (string-append is-locked " || "
+                             #$(file-append swaylock "/bin/swaylock")))
+             (when-enabled
+              (lambda (cmd)
+                (string-append
+                 "if [ ! -e \"${XDG_CONFIG_HOME:-$HOME/.config}/swayidle/desktop-idle-disabled\" ]; then "
+                 cmd "; fi"))))
+        (list #$(file-append swayidle "/bin/swayidle")
+              "-C" "/dev/null"
+              "-w"
+              "timeout" "30"
+              (string-append "if " is-locked "; then " turn-off "; fi")
+              "resume"
+              (string-append "if " is-locked "; then " restore "; fi")
+              "timeout" "600"
+              (when-enabled turn-off)
+              "resume"
+              (when-enabled restore)
+              "timeout" "605"
+              (when-enabled lock-cmd)
+              "lock"
+              (string-append "{ " lock-cmd "; } && "
+                             #$(file-append coreutils "/bin/sleep")
+                             " 0.5 && if " is-locked "; then "
+                             #$(file-append shepherd-1.0 "/bin/herd")
+                             " trigger-idle swayidle; fi")
+              "before-sleep" lock-cmd
+              "after-resume" restore))))
 
 (define (sway-home-services)
   (list
    (simple-service 'spread-sway-packages
                    home-profile-service-type
                    (list sway
+                         swayidle
                          i3status-rust
                          sworkstyle
                          xwayland-satellite
                          jq
-                         adwaita-icon-theme))
+                         adwaita-icon-theme
+                         brightnessctl
+                         grim
+                         slurp
+                         wayfreeze
+                         shmooz
+                         tesseract-ocr
+                         tesseract-ocr-tessdata-fast))
    (simple-service 'spread-sway-cursor-env
                    home-environment-variables-service-type
                    '(("XCURSOR_THEME" . "Adwaita")
@@ -52,7 +95,23 @@
                    `((".local/bin/sway-session"
                       ,(repo-link "spread/sway/scripts/sway-session.sh"))
                      (".local/share/applications/toggle_monitor.desktop"
-                      ,%toggle-monitor-desktop)))
+                      ,(plain-file
+                        "toggle_monitor.desktop"
+                        (string-append
+                         "[Desktop Entry]\n"
+                         "Name=Toggle Monitor\n"
+                         "Comment=Enable or disable a connected display\n"
+                         "Exec=" %repo-runtime-dir "/spread/sway/scripts/toggle_output.sh\n"
+                         "Type=Application\n")))
+                     (".local/share/applications/lock_policy.desktop"
+                      ,(plain-file
+                        "lock_policy.desktop"
+                        (string-append
+                         "[Desktop Entry]\n"
+                         "Name=Screen Timeout\n"
+                         "Comment=Choose when the unlocked desktop turns the displays off\n"
+                         "Exec=" %repo-runtime-dir "/spread/sway/scripts/lock_policy.sh\n"
+                         "Type=Application\n")))))
    (simple-service 'spread-sway-shepherd
                    home-shepherd-service-type
                    (list
@@ -132,4 +191,45 @@
                                   #:log-file
                                   (string-append %user-log-dir
                                                  "/sworkstyle.log"))))))
-                      (stop #~(make-kill-destructor)))))))
+                      (stop #~(make-kill-destructor)))
+                    ;; Idle timeout and elogind sleep/lock handler for Sway.
+                    (shepherd-service
+                      (provision '(swayidle))
+                      (requirement '(dbus sway-session))
+                      (auto-start? #f)
+                      (respawn? #f)
+                      (modules '((shepherd service) (shepherd support)))
+                      (documentation
+                       "Manage display blanking and screen locking via swayidle.")
+                      (start
+                       #~(lambda _
+                           ((make-forkexec-constructor
+                             #$(swayidle-command-gexp)
+                             #:environment-variables (environ)
+                             #:log-file
+                             (string-append %user-log-dir "/swayidle.log")))))
+                      (stop
+                       #~(lambda (running)
+                           (let ((stopped ((make-kill-destructor) running))
+                                 (sock (getenv "SWAYSOCK")))
+                             (when (and sock (file-exists? sock))
+                               (false-if-exception
+                                (system* #$(file-append sway "/bin/swaymsg")
+                                         "-q" "-s" sock "output * power on")))
+                             stopped)))
+                      (actions
+                       (list
+                        (shepherd-action
+                          (name 'trigger-idle)
+                          (documentation
+                           "Send SIGUSR1 to swayidle to trigger immediate idle.")
+                          (procedure
+                           #~(lambda (running)
+                               (and running
+                                    (false-if-exception
+                                     (begin
+                                       (kill (if (integer? running)
+                                                 running
+                                                 (process-id running))
+                                             SIGUSR1)
+                                       #t)))))))))))))

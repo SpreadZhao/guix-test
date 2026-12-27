@@ -25,12 +25,31 @@ if [[ ${1:-} == --startup ]]; then
     XCURSOR_THEME \
     XCURSOR_SIZE \
     XCURSOR_PATH \
+    QT_QPA_PLATFORM \
+    QT_ENABLE_HIGHDPI_SCALING \
+    QT_QPA_PLATFORMTHEME \
     PATH || true
+  dconf write /org/gnome/desktop/interface/color-scheme "'prefer-dark'" >/dev/null 2>&1 || true
   herd stop sway-session >/dev/null 2>&1 || true
+  herd enable sway-session >/dev/null 2>&1 || true
   if herd start sway-session "${WAYLAND_DISPLAY:-}" "$DISPLAY" "${SWAYSOCK:-}"; then
-    herd start xwayland-satellite || true
-    herd start foot-server || true
-    herd start sworkstyle || true
+    for service in \
+      xwayland-satellite \
+      foot-server \
+      sworkstyle \
+      darkman \
+      fnott \
+      notification-history \
+      cliphist-text \
+      cliphist-image \
+      swayidle; do
+      herd enable "$service" >/dev/null 2>&1 || true
+      herd start "$service" || true
+    done
+    for _ in 1 2 3 4 5; do
+      darkman set dark >/dev/null 2>&1 && break
+      sleep 0.2
+    done
   fi
   swaymsg "output * power on" >/dev/null 2>&1 || true
   exit 0
