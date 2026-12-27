@@ -1,14 +1,20 @@
-;;; Core CLI utilities — Guix Home layer (package-only tools + shared previewer).
+;;; Core CLI utilities Guix Home layer (package-only tools + shared previewer).
 
 (define-module (spread cli home)
   #:use-module (gnu home services)
   #:use-module (gnu packages admin)
+  #:use-module (gnu packages compression)
   #:use-module (gnu packages file)
+  #:use-module (gnu packages image-viewers)
+  #:use-module (gnu packages imagemagick)
   #:use-module (gnu packages less)
+  #:use-module (gnu packages pdf)
   #:use-module (gnu packages rust-apps)
   #:use-module (gnu packages version-control)
+  #:use-module (gnu packages video)
   #:use-module (gnu packages web)
   #:use-module (gnu services)
+  #:use-module (nongnu packages compression)
   #:use-module (spread files)
   #:use-module (spread packages duf)
   #:export (cli-home-services))
@@ -26,7 +32,14 @@
                          jq
                          less
                          diff-so-fancy
-                         file))
+                         file
+                         chafa
+                         ffmpegthumbnailer
+                         poppler
+                         imagemagick
+                         7zip
+                         unzip
+                         unrar))
    (simple-service 'spread-cli-preview-script
                    home-files-service-type
                    `((".local/bin/spread-preview-file"
