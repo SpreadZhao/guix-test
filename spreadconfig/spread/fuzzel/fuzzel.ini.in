@@ -1,0 +1,30 @@
+[border]
+radius=@theme_radius@
+
+[colors]
+background=@theme_background_hex@dd
+text=@theme_bright_white_hex@ff
+prompt=@theme_bright_white_hex@ff
+placeholder=@theme_bright_dark_hex@ff
+input=@theme_bright_white_hex@ff
+match=@theme_yellow_hex@ff
+selection=@theme_bright_background_hex@ff
+selection-text=@theme_bright_white_hex@ff
+selection-match=@theme_yellow_hex@ff
+counter=@theme_blue_hex@ff
+
+[main]
+font=@font_sans@:size=14, @font_emoji@:size=14
+image-size-ratio=1
+launch-prefix=@setsid@ -f
+show-actions=no
+tabs=4
+terminal=footclient -a '{cmd}' -T '{cmd}' {cmd}
+use-bold=yes
+width=50
+
+[key-bindings]
+next=none
+prev=none
+next-with-wrap=Control+n
+prev-with-wrap=Control+p

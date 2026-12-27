@@ -1,0 +1,81 @@
+[main]
+font=@font_mono@:size=12, @font_nerd_mono@:size=12
+font-size-adjustment=0.5
+bold-text-in-bright=yes
+resize-by-cells=no
+
+[bell]
+system=yes
+urgent=yes
+notify=no
+
+[scrollback]
+lines=50000
+multiplier=3.0
+indicator-position=relative
+
+[colors-dark]
+alpha=1.0
+alpha-mode=default
+foreground=@theme_bright_white_hex@
+background=@theme_background_hex@
+cursor=@theme_background_hex@ @theme_white_hex@
+flash=7f7f00
+flash-alpha=0.5
+
+# ANSI 8 colors
+regular0=@theme_background_hex@
+regular1=@theme_red_hex@
+regular2=@theme_green_hex@
+regular3=@theme_yellow_hex@
+regular4=@theme_blue_hex@
+regular5=@theme_magenta_hex@
+regular6=@theme_cyan_hex@
+regular7=@theme_white_hex@
+
+# Bright variants
+bright0=@theme_bright_dark_hex@
+bright1=ff6b6b
+bright2=b4cda8
+bright3=d7ba7d
+bright4=@theme_bright_blue_hex@
+bright5=e49ad8
+bright6=5fe0c6
+bright7=@theme_bright_white_hex@
+
+selection-foreground=@theme_white_hex@
+selection-background=264e77
+
+dim-blend-towards=black
+scrollback-indicator=@theme_background_hex@ @theme_bright_blue_hex@
+search-box-no-match=@theme_background_hex@ @theme_bright_red_hex@
+search-box-match=@theme_white_hex@ @theme_bright_background_hex@
+
+jump-labels=@theme_background_hex@ @theme_yellow_hex@
+urls=@theme_blue_hex@
+
+[cursor]
+style=beam
+
+[desktop-notifications]
+command=foot-notify ${app-id} ${title} ${body} --wait --icon ${app-id} --category ${category} --urgency ${urgency} --expire-time ${expire-time} --hint STRING:image-path:${icon} --hint BOOLEAN:suppress-sound:${muted} --hint STRING:sound-name:${sound-name} --replace-id ${replace-id} ${action-argument} --print-id
+command-action-argument=--action ${action-name}=${action-label}
+inhibit-when-focused=no
+
+[key-bindings]
+unicode-input=none
+scrollback-up-page=Control+Shift+Page_Up Control+Shift+KP_Page_Up
+scrollback-down-page=Control+Shift+Page_Down Control+Shift+KP_Page_Down
+scrollback-up-half-page=Shift+Page_Up Shift+KP_Page_Up
+scrollback-down-half-page=Shift+Page_Down Shift+KP_Page_Down
+scrollback-home=Shift+Home
+scrollback-end=Shift+End
+search-start=Control+Shift+f
+font-increase=Control+plus Control+equal Control+KP_Add
+font-decrease=Control+minus Control+KP_Subtract
+font-reset=Control+0 Control+KP_0
+pipe-scrollback=[sh -c "f=$(mktemp); cat > \"$f\"; footclient -T terminal-scrollback nvim -R \"$f\"; rm -f \"$f\""] Control+Shift+h
+
+[search-bindings]
+find-prev=Control+Shift+p
+find-next=Control+Shift+n

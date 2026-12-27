@@ -1,4 +1,5 @@
-;;; Shared color palette (ported from spreadconfig/profiles/home/modules/palette.json).
+;;; Shared color palette and typography (ported from spreadconfig palette.json
+;;; and vars.nix, restricted to Noto fonts plus Symbols Nerd Font).
 
 (define-module (spread theme)
   #:export (theme-background
@@ -16,8 +17,18 @@
             theme-bright-blue
             theme-bright-white
             theme-bright-yellow
+            theme-radius
+            font-sans
+            font-mono
+            font-serif
+            font-emoji
+            font-nerd
+            font-nerd-mono
+            strip-hash
             %theme-palette
-            %theme-replacements))
+            %theme-replacements
+            %theme-hex-replacements
+            %theme-all-replacements))
 
 (define theme-background        "#000000")
 (define theme-red               "#bc3f3c")
@@ -34,6 +45,20 @@
 (define theme-bright-blue       "#8cd7ff")
 (define theme-bright-white      "#ffffff")
 (define theme-bright-yellow     "#ffc66d")
+
+(define theme-radius            "0")
+
+(define font-sans               "Noto Sans")
+(define font-mono               "Noto Sans Mono")
+(define font-serif              "Noto Serif")
+(define font-emoji              "Noto Color Emoji")
+(define font-nerd               "Symbols Nerd Font")
+(define font-nerd-mono          "Symbols Nerd Font Mono")
+
+(define (strip-hash color)
+  (if (string-prefix? "#" color)
+      (substring color 1)
+      color))
 
 (define %theme-palette
   `(("theme_background"        . ,theme-background)
@@ -57,3 +82,20 @@
          (cons (string-append "@" (car pair) "@")
                (cdr pair)))
        %theme-palette))
+
+(define %theme-hex-replacements
+  (map (lambda (pair)
+         (cons (string-append "@" (car pair) "_hex@")
+               (strip-hash (cdr pair))))
+       %theme-palette))
+
+(define %theme-all-replacements
+  (append %theme-replacements
+          %theme-hex-replacements
+          `(("@theme_radius@"   . ,theme-radius)
+            ("@font_sans@"      . ,font-sans)
+            ("@font_mono@"      . ,font-mono)
+            ("@font_serif@"     . ,font-serif)
+            ("@font_emoji@"     . ,font-emoji)
+            ("@font_nerd@"      . ,font-nerd)
+            ("@font_nerd_mono@" . ,font-nerd-mono))))

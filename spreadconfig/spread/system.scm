@@ -13,7 +13,11 @@
   #:use-module (gnu services networking)
   #:use-module (gnu services ssh)
   #:use-module (nonguix)
+  #:use-module (spread greetd system)
   #:use-module (spread secrets system)
+  #:use-module (spread sway system)
+  #:use-module (spread swaylock system)
+  #:use-module (srfi srfi-1)
   #:export (%base-spread-user
             %base-spread-system))
 
@@ -70,6 +74,9 @@
       (list (service dbus-root-service-type)
             (service polkit-service-type)
             (service elogind-service-type)
+            (service pam-limits-service-type
+                     (list (pam-limits-entry "@audio" 'both 'rtprio 95)
+                           (pam-limits-entry "@audio" 'both 'memlock 'unlimited)))
             (service connman-service-type)
             (service openssh-service-type
                      (openssh-configuration
@@ -83,5 +90,12 @@
                               (substitute-urls
                                (cons "https://cache-cdn.guix.moe"
                                      %nonguix-substitute-urls)))))
+      (greetd-system-services)
       (secrets-system-services)
-      %base-services))))
+      (sway-system-services)
+      (swaylock-system-services)
+      (remove (lambda (svc)
+                (and (eq? (service-kind svc) mingetty-service-type)
+                     (string=? (mingetty-configuration-tty (service-value svc))
+                               "tty1")))
+              %base-services)))))
