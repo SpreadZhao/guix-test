@@ -8,7 +8,7 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
 - **Unified system + Home lifecycle**: Guix Home is always attached to `operating-system` via `guix-home-service-type`, so `sgs reconfigure` switches and rolls back system and Home together.
 - **Feature-oriented layout (zero custom framework)**:
   - `spreadconfig/spread/<feature>/{home,system}.scm` + co-located configs/scripts.
-  - `spreadconfig/spread/packages/<pkg>.scm` for self-maintained upstream binary/custom packages (`duf`, `lazygit`, `neovim`, `tree-sitter-cli`, `codex`, `claude-code`, `antigravity-cli`, `sworkstyle`, `tmux-plugins`, `wayfreeze`, `shmooz`, `filemanager-dbus`).
+  - `spreadconfig/spread/packages/<pkg>.scm` for self-maintained upstream binary/custom packages (`duf`, `lazygit`, `neovim`, `tree-sitter-cli`, `codex`, `claude-code`, `antigravity-cli`, `sworkstyle`, `tmux-plugins`, `wayfreeze`, `shmooz`, `filemanager-dbus`, `sni-watcher`, `pass-secret-portal`, `pass-secret-service`, `psst-auth`).
   - `spreadconfig/hosts/<host>/system.scm` inherits `(spread system)` directly via standard Guix `(operating-system (inherit %base-spread-system) ...)` and `modify-services`.
 - **Three-tier file boundary** (`spreadconfig/spread/files.scm`):
   1. `repo-link`: pure user dotfiles and scripts with no store/theme interpolation (hot-edit without `reconfigure`).
@@ -57,9 +57,9 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
 - Audited `guix system shepherd-graph` and Stage 3 `libsystemd` dependencies:
   - System graph shows `file-system-/run/secrets -> sops-secret-gh-hosts -> sops-secrets` and `user-homes -> vm-workspaces-dir -> 9p mount` ordering.
   - Guix `elogind 257.14` provides `libelogind.pc` (`-I.../include/elogind -lelogind`) exporting `sd_bus_*` (306 symbols) and `sd_event_*` (82 symbols), so both `sni-watcher` (`sd-bus.h`) and `pass-secret-portal` (`sd-bus.h` + `sd-event.h`) can compile against `libelogind` directly in Stage 3 without rewriting their event loops.
-  - `psst` (`psst-pinentry`, `psst-polkit-agent`) uses Rust `zbus` without direct `libsystemd` calls; `pass-secret-service` is a Python D-Bus service (evaluate packaging it vs Guix's `secretsd` in Stage 3).
+  - `psst-polkit-agent` links against `libsystemd.so.0` (`sd_pid_get_*`/`sd_uid_get_display`, satisfied by `libelogind.so.0`), while `psst-pinentry` has no `libsystemd` dependency; `pass-secret-service` is a Python D-Bus service.
 
-### Stage 3: Wayland desktop (`sway`) (In Progress)
+### Stage 3: Wayland desktop (`sway`) (Done)
 - **3a (Core compositor and graphical baseline, Done)**:
   - System layer: `greetd` + `tuigreet` on VT1 (`spread/greetd/system.scm`, removing `tty1` `mingetty` and stripping `greetd-service-type`'s redundant `pam_mount.so` so `elogind` alone manages `/run/user/<uid>`), `swaylock` PAM (`spread/swaylock/system.scm`), `@audio` `pam-limits-service-type`, and `sway.desktop` registration (`spread/sway/system.scm`).
   - Packages: upstream Guix `sway 1.12`, `i3status-rust 0.33.2`, `xwayland-satellite 0.8.3`, and self-maintained `sworkstyle 1.4.0` (`spread/packages/sworkstyle.scm` + `spread/packages/rust-crates.scm`, built with `cargo-build-system`).
@@ -71,8 +71,10 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
   - Theme, portals, and session helpers: `darkman` (`Settings=darkman`), GTK 3/4 dark settings, Adwaita cursor, `dconf`, Qt portal env vars, `xdg-user-dirs`, per-module `home-mimeapps-service-type`, `loginctl` power desktop entries, and `Change Audio Device` (dropped unused `xdg-desktop-portal-gtk`).
   - Clipboard history, screenshots, and viewer: `cliphist` (`cliphist-text` / `cliphist-image` watchers + `clipboard_history.sh`), `grim`, `slurp`, `wayfreeze`, `swappy` (replacing `satty`), `swayimg` (Noto Sans Mono), `tesseract-ocr` (`chi_sim+eng`), `brightnessctl`, and `shmooz`.
   - File manager, previewer, and editor integration: `lf` with `trash-cli` (`trash-put`), `lf.desktop`, `xdg-desktop-portal-termfilechooser` (`FileChooser=termfilechooser`), and `org-freedesktop-filemanager1-common` (`libelogind`); `spread-preview-file` backed by `chafa`, `ffmpegthumbnailer`, `poppler`, `imagemagick`, `7zip`, `unzip`, `unrar`; and `org.neovim.nvim.desktop` with text MIME defaults.
-- **3c (Tray, Secret Service, and graphical auth, Next)**:
-  - `sni-watcher` and `pass-secret-portal` (linked against `libelogind`), `pass-secret-service` (or `secretsd`), and `psst` (`psst-polkit-agent` + Wayland pinentry replacing `pinentry-tty` in `spread/gnupg/home.scm`).
+- **3c (Tray, Secret Service, and graphical auth, Done)**:
+  - Tray: `sni-watcher` (`spread/packages/sni-watcher.scm`, compiled against `libelogind`) under user Shepherd (`sway-session`) and `tray.sh` / `tray.py` (isolated `python-dbus` Fuzzel menu replacing `busctl`).
+  - Secret Service and portal: `pass-secret-service` (`spread/packages/pass-secret-service.scm`, with `python-dbus-next` and `python-pypass`, run under user Shepherd `sway-session` when `~/.password-store/.gpg-id` exists) and `pass-secret-portal` (`spread/packages/pass-secret-portal.scm`, compiled against `libelogind`, wired to `Secret=pass-secret-portal` in `portals.conf`).
+  - Graphical authentication: `psst-auth` (`spread/packages/psst-auth.scm`, official `v0.2.0` binary retargeted from `libsystemd.so.0` to `libelogind.so.0`), `psst-polkit-agent` Shepherd service, themed `psst/theme.kdl`, `mesa` in `spread/desktop/home.scm` for Vulkan ICD discovery, and `psst-pinentry` replacing `pinentry-tty` in `spread/gnupg/home.scm`.
 
 ### Stage 4: Input method and desktop applications
 - Input method: `fcitx5`, `fcitx5-rime` (`rime-ice`), `fcitx5-mozc`, `textbridge`.
