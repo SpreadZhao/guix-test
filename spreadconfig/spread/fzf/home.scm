@@ -1,9 +1,10 @@
-;;; Fzf feature — Guix Home layer (package + theme-bound environment variables).
+;;; Fzf Guix Home layer (package, popup helper, and theme environment variables).
 
 (define-module (spread fzf home)
   #:use-module (gnu home services)
   #:use-module (gnu packages terminals)
   #:use-module (gnu services)
+  #:use-module (spread files)
   #:use-module (spread theme)
   #:export (fzf-home-services))
 
@@ -33,6 +34,10 @@
    (simple-service 'spread-fzf-package
                    home-profile-service-type
                    (list fzf))
+   (simple-service 'spread-fzf-scripts
+                   home-files-service-type
+                   `((".local/bin/fzf-popup"
+                      ,(repo-link "spread/fzf/fzf-popup"))))
    (simple-service 'spread-fzf-env
                    home-environment-variables-service-type
                    `(("FZF_DEFAULT_COMMAND"      . "fd --type f")

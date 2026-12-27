@@ -36,7 +36,7 @@ zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
 zstyle ':completion:*' menu no
 zstyle ':completion:*' completer _extensions _complete _approximate
 
-zstyle ':fzf-tab:complete:*:*' fzf-preview '[ -e "$realpath" ] && spread-preview-file "$realpath"'
+zstyle ':fzf-tab:complete:*:*' fzf-preview '[ -e "$realpath" ] && spread-preview-file "$realpath" "${FZF_PREVIEW_COLUMNS:-80}" "${FZF_PREVIEW_LINES:-24}"'
 zstyle ':fzf-tab:*' use-fzf-default-opts yes
 zstyle ':fzf-tab:*' switch-group '<' '>'
 
@@ -95,7 +95,7 @@ _spread_prompt_widgets() {
   done
 }
 
-# OSC 7 pwd reporting
+# OSC 7 pwd reporting and command window title for foot/sworkstyle
 _spread_term_hooks() {
   autoload -Uz add-zsh-hook
   osc7-pwd() {
@@ -107,7 +107,11 @@ _spread_term_hooks() {
   chpwd-osc7-pwd() {
     (( ZSH_SUBSHELL )) || osc7-pwd
   }
+  preexec-foot-title() {
+    printf '\e]0;%s(foot)\e\\' "${(q)1}"
+  }
   add-zsh-hook -Uz chpwd chpwd-osc7-pwd
+  add-zsh-hook -Uz preexec preexec-foot-title
 }
 
 _spread_cursor_mode
@@ -122,7 +126,7 @@ if command -v fzf >/dev/null 2>&1; then
   # Add preview only for bare interactive runs; keep piped/optioned calls untouched.
   fzf() {
     if [[ -t 0 && $# -eq 0 ]]; then
-      command fzf --preview 'spread-preview-file {}'
+      command fzf --preview 'spread-preview-file {} "${FZF_PREVIEW_COLUMNS:-80}" "${FZF_PREVIEW_LINES:-24}"'
     else
       command fzf "$@"
     fi
@@ -134,7 +138,7 @@ if command -v fzf >/dev/null 2>&1; then
     case "$command" in
       export | unset) command fzf --preview 'printenv -- {}' "$@" ;;
       ssh)            command fzf --preview 'ssh -G {}' "$@" ;;
-      *)              command fzf --preview 'spread-preview-file {}' "$@" ;;
+      *)              command fzf --preview 'spread-preview-file {} "${FZF_PREVIEW_COLUMNS:-80}" "${FZF_PREVIEW_LINES:-24}"' "$@" ;;
     esac
   }
 fi
@@ -157,6 +161,15 @@ lfcd() {
   fi
 }
 
+vi-yank-wlclip() {
+  zle vi-yank
+  if [[ -n ${WAYLAND_DISPLAY:-} ]] && command -v wl-copy >/dev/null 2>&1; then
+    print -rn -- "$CUTBUFFER" | wl-copy --type 'text/plain;charset=utf-8'
+  fi
+}
+zle -N vi-yank-wlclip
+bindkey -M vicmd 'y' vi-yank-wlclip
+
 # Aliases & pager
 alias grep='grep --color=auto'
 alias cat='bat'
@@ -172,6 +185,7 @@ alias lf='lfcd'
 alias vi='nvim'
 alias vim='nvim'
 alias n='nvim .'
+alias ff='start_floating_foot.sh'
 alias se='sudoedit'
 alias rm='rm -Iv'
 alias mv='mv -iv'

@@ -28,3 +28,12 @@ gui:
       "*": "@theme_purple@"
 os:
   editPreset: nvim-remote
+customCommands:
+  - key: X
+    description: Custom commands
+    commandMenu:
+      - key: c
+        context: files
+        description: Generate commit message with AI
+        command: git-ai-commit
+        output: terminal

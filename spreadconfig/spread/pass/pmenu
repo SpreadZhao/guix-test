@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s nullglob globstar
+
+prefix=${PASSWORD_STORE_DIR:-~/.password-store}
+entries=("$prefix"/**/*.gpg)
+((${#entries[@]})) || exit 0
+entries=("${entries[@]#"$prefix"/}")
+entries=("${entries[@]%.gpg}")
+
+if ! entry=$(printf '%s\n' "${entries[@]}" | fuzzel --dmenu --cache /dev/null --prompt ": "); then
+  exit 0
+fi
+[[ -n $entry ]] || exit 0
+content=$(pass show "$entry")
+mapfile -t lines <<<"$content"
+if ! index=$(printf '%s\n' password "${lines[@]:1}" | fuzzel --dmenu --index --cache /dev/null); then
+  exit 0
+fi
+[[ $index =~ ^[0-9]+$ ]] && ((index < ${#lines[@]})) || exit 0
+
+value=${lines[index]}
+if ((index > 0)); then
+  value=${value#*:}
+  value=${value#"${value%%[![:space:]]*}"}
+fi
+printf '%s' "$value" | wl-copy --sensitive
