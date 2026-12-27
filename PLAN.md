@@ -8,7 +8,7 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
 - **Unified system + Home lifecycle**: Guix Home is always attached to `operating-system` via `guix-home-service-type`, so `sgs reconfigure` switches and rolls back system and Home together.
 - **Feature-oriented layout (zero custom framework)**:
   - `spreadconfig/spread/<feature>/{home,system}.scm` + co-located configs/scripts.
-  - `spreadconfig/spread/packages/<pkg>.scm` for self-maintained upstream binary/custom packages (`duf`, `lazygit`, `neovim`, `tree-sitter-cli`, `codex`, `claude-code`, `antigravity-cli`).
+  - `spreadconfig/spread/packages/<pkg>.scm` for self-maintained upstream binary/custom packages (`duf`, `lazygit`, `neovim`, `tree-sitter-cli`, `codex`, `claude-code`, `antigravity-cli`, `sworkstyle`, `tmux-plugins`).
   - `spreadconfig/hosts/<host>/system.scm` inherits `(spread system)` directly via standard Guix `(operating-system (inherit %base-spread-system) ...)` and `modify-services`.
 - **Three-tier file boundary** (`spreadconfig/spread/files.scm`):
   1. `repo-link`: pure user dotfiles and scripts with no store/theme interpolation (hot-edit without `reconfigure`).
@@ -59,12 +59,17 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
   - Guix `elogind 257.14` provides `libelogind.pc` (`-I.../include/elogind -lelogind`) exporting `sd_bus_*` (306 symbols) and `sd_event_*` (82 symbols), so both `sni-watcher` (`sd-bus.h`) and `pass-secret-portal` (`sd-bus.h` + `sd-event.h`) can compile against `libelogind` directly in Stage 3 without rewriting their event loops.
   - `psst` (`psst-pinentry`, `psst-polkit-agent`) uses Rust `zbus` without direct `libsystemd` calls; `pass-secret-service` is a Python D-Bus service (evaluate packaging it vs Guix's `secretsd` in Stage 3).
 
-### Stage 3: Wayland desktop (`spread-dwl`) (Next)
-- System services: `greetd`, `pipewire` + `wireplumber`, user D-Bus session, `xdg-desktop-portal` (+ `wlr`/`gtk`).
-- Custom packages under `spread/packages/`: `spread-dwl`, `spread-slstatus`, `xwayland-satellite` (with the 2 custom patches from Nix `spreadconfig`), `sni-watcher` and `pass-secret-portal` (linked against `libelogind`), and `psst` (or Wayland pinentry upgrade for `spread/gnupg/home.scm`).
-- User Shepherd session orchestration: `dwl-session`, `kanshi`, `fnott`, `swayidle`, `sni-watcher`, `pass-secret-portal`, clipboard history.
-- Terminal and launcher stack: `foot`, `fuzzel`, `fnott`, `swaylock`, `swayidle`, `kanshi`, fonts, GTK/darkman.
-- Upgrade `lf` (`footclient`, `wl-copy`, `gio trash`, desktop entry) and `spread-preview-file` (`chafa`, `ffmpegthumbnailer`, `pdftoppm`, `imagemagick`).
+### Stage 3: Wayland desktop (`sway`) (In Progress)
+- **3a (Core compositor and graphical baseline, Done)**:
+  - System layer: `greetd` + `tuigreet` on VT1 (`spread/greetd/system.scm`, removing `tty1` `mingetty` and stripping `greetd-service-type`'s redundant `pam_mount.so` so `elogind` alone manages `/run/user/<uid>`), `swaylock` PAM (`spread/swaylock/system.scm`), `@audio` `pam-limits-service-type`, and `sway.desktop` registration (`spread/sway/system.scm`).
+  - Packages: upstream Guix `sway 1.12`, `i3status-rust 0.33.2`, `xwayland-satellite 0.8.3`, and self-maintained `sworkstyle 1.4.0` (`spread/packages/sworkstyle.scm` + `spread/packages/rust-crates.scm`, built with `cargo-build-system`).
+  - Home layer: `home-dbus-service-type`, `home-pipewire-service-type`, `xdg-desktop-portal` (`wlr`/`gtk`, `spread/desktop/home.scm`), `sway` (`spread/sway/home.scm`, repo-linked `config`, `host.conf`, `i3status-rust/config.toml`, `sworkstyle/config.toml`, and `toggle_output.sh` + `Toggle Monitor` desktop entry), `foot` (`foot --server` + `footclient`), `fuzzel`, `wl-clipboard` (`copy-file`), Noto-only + Symbols Nerd Font stack (`spread/fonts/home.scm`), and `sway-session` user Shepherd coordination (`herd stop sway-session` stops dependent graphical daemons on logout).
+  - CLI and desktop-helper parity: `tmux` plugins (`vim-tmux-navigator`, `prefix-highlight`), `scrollback.lua` (`lazy.nvim`), `tmux_attach.sh` + desktop entry, and on-demand `agent-notify` user Shepherd service; `git-ai-commit` + `lazygit` custom command; `fzf-popup`; `pmenu` + desktop entry; and Zsh `foot` title + `vi-yank-wlclip`.
+- **3b (Desktop daemons and tool upgrades, Next)**:
+  - `fnott` + `notification-history`, `swaylock`, `swayidle` (plus `sway_lock.sh` and `lock_policy.sh`), `darkman`, GTK/cursor theming, clipboard history (`cliphist`), and screenshots (`grim`/`slurp`/`swayimg`).
+  - Upgrade `lf` (`footclient`, `wl-copy`, `gio trash`, desktop entry), `spread-preview-file` (`chafa`, `ffmpegthumbnailer`, `pdftoppm`, `imagemagick`), and `org.neovim.nvim.desktop`.
+- **3c (Tray, Secret Service, and graphical auth)**:
+  - `sni-watcher` and `pass-secret-portal` (linked against `libelogind`), `pass-secret-service` (or `secretsd`), and `psst` (`psst-polkit-agent` + Wayland pinentry replacing `pinentry-tty` in `spread/gnupg/home.scm`).
 
 ### Stage 4: Input method and desktop applications
 - Input method: `fcitx5`, `fcitx5-rime` (`rime-ice`), `fcitx5-mozc`, `textbridge`.
@@ -74,7 +79,7 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
 
 ### Stage 5: Bare-metal dry run and `thinkbook` cutover
 - Run a clean from-scratch UEFI install in a blank test VM (optionally served by local `guix publish`) to verify full reproducibility.
-- Add `spreadconfig/hosts/thinkbook/system.scm` (full `linux-firmware`, AMD iGPU + LACT, ConnMan Wi-Fi, Bluetooth, backlight, suspend/resume, multi-monitor `kanshi`, dual-boot ESP).
+- Add `spreadconfig/hosts/thinkbook/system.scm` (full `linux-firmware`, AMD iGPU + LACT, ConnMan Wi-Fi, Bluetooth, backlight, suspend/resume, per-host `sway/host.conf`, dual-boot ESP).
 
 ## Operational notes for resuming on another machine
 

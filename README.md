@@ -37,7 +37,7 @@ vm-setup
    ```sh
    vm-run
    ```
-   Inside the VM (`spreadzhao` password `1`, or passwordless `vm-ssh`):
+   Log in at `tuigreet` on VT1 (`spreadzhao`, password `1`) to start `sway`, or connect over passwordless `vm-ssh`:
    ```sh
    sgs pull
    cd ~/workspaces/spreadconfig && direnv allow
