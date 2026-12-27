@@ -8,7 +8,7 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
 - **Unified system + Home lifecycle**: Guix Home is always attached to `operating-system` via `guix-home-service-type`, so `sgs reconfigure` switches and rolls back system and Home together.
 - **Feature-oriented layout (zero custom framework)**:
   - `spreadconfig/spread/<feature>/{home,system}.scm` + co-located configs/scripts.
-  - `spreadconfig/spread/packages/<pkg>.scm` for self-maintained upstream binary/custom packages (`duf`, `lazygit`, `neovim`, `tree-sitter-cli`, `codex`, `claude-code`, `antigravity-cli`, `sworkstyle`, `tmux-plugins`).
+  - `spreadconfig/spread/packages/<pkg>.scm` for self-maintained upstream binary/custom packages (`duf`, `lazygit`, `neovim`, `tree-sitter-cli`, `codex`, `claude-code`, `antigravity-cli`, `sworkstyle`, `tmux-plugins`, `wayfreeze`, `shmooz`, `filemanager-dbus`).
   - `spreadconfig/hosts/<host>/system.scm` inherits `(spread system)` directly via standard Guix `(operating-system (inherit %base-spread-system) ...)` and `modify-services`.
 - **Three-tier file boundary** (`spreadconfig/spread/files.scm`):
   1. `repo-link`: pure user dotfiles and scripts with no store/theme interpolation (hot-edit without `reconfigure`).
@@ -65,10 +65,13 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
   - Packages: upstream Guix `sway 1.12`, `i3status-rust 0.33.2`, `xwayland-satellite 0.8.3`, and self-maintained `sworkstyle 1.4.0` (`spread/packages/sworkstyle.scm` + `spread/packages/rust-crates.scm`, built with `cargo-build-system`).
   - Home layer: `home-dbus-service-type`, `home-pipewire-service-type`, `xdg-desktop-portal` (`wlr`/`gtk`, `spread/desktop/home.scm`), `sway` (`spread/sway/home.scm`, repo-linked `config`, `host.conf`, `i3status-rust/config.toml`, `sworkstyle/config.toml`, and `toggle_output.sh` + `Toggle Monitor` desktop entry), `foot` (`foot --server` + `footclient`), `fuzzel`, `wl-clipboard` (`copy-file`), Noto-only + Symbols Nerd Font stack (`spread/fonts/home.scm`), and `sway-session` user Shepherd coordination (`herd stop sway-session` stops dependent graphical daemons on logout).
   - CLI and desktop-helper parity: `tmux` plugins (`vim-tmux-navigator`, `prefix-highlight`), `scrollback.lua` (`lazy.nvim`), `tmux_attach.sh` + desktop entry, and on-demand `agent-notify` user Shepherd service; `git-ai-commit` + `lazygit` custom command; `fzf-popup`; `pmenu` + desktop entry; and Zsh `foot` title + `vi-yank-wlclip`.
-- **3b (Desktop daemons and tool upgrades, Next)**:
-  - `fnott` + `notification-history`, `swaylock`, `swayidle` (plus `sway_lock.sh` and `lock_policy.sh`), `darkman`, GTK/cursor theming, clipboard history (`cliphist`), and screenshots (`grim`/`slurp`/`swayimg`).
-  - Upgrade `lf` (`footclient`, `wl-copy`, `gio trash`, desktop entry), `spread-preview-file` (`chafa`, `ffmpegthumbnailer`, `pdftoppm`, `imagemagick`), and `org.neovim.nvim.desktop`.
-- **3c (Tray, Secret Service, and graphical auth)**:
+- **3b (Desktop daemons and tool upgrades, Done)**:
+  - Notifications: `fnott` + `clear_notifications.desktop`, `notification-history` SQLite store (`python-dbus` `BecomeMonitor` listener replacing `busctl` under Shepherd).
+  - Locking and idle: `swaylock` (`spread/swaylock/home.scm`), `swayidle` Shepherd service (`trigger-idle` SIGUSR1 action + `elogind` `before-sleep`/`after-resume`), `sway_lock.sh`, and `lock_policy.sh` (`Screen Timeout`).
+  - Theme, portals, and session helpers: `darkman` (`Settings=darkman`), GTK 3/4 dark settings, Adwaita cursor, `dconf`, Qt portal env vars, `xdg-user-dirs`, per-module `home-mimeapps-service-type`, `loginctl` power desktop entries, and `Change Audio Device` (dropped unused `xdg-desktop-portal-gtk`).
+  - Clipboard history, screenshots, and viewer: `cliphist` (`cliphist-text` / `cliphist-image` watchers + `clipboard_history.sh`), `grim`, `slurp`, `wayfreeze`, `swappy` (replacing `satty`), `swayimg` (Noto Sans Mono), `tesseract-ocr` (`chi_sim+eng`), `brightnessctl`, and `shmooz`.
+  - File manager, previewer, and editor integration: `lf` with `trash-cli` (`trash-put`), `lf.desktop`, `xdg-desktop-portal-termfilechooser` (`FileChooser=termfilechooser`), and `org-freedesktop-filemanager1-common` (`libelogind`); `spread-preview-file` backed by `chafa`, `ffmpegthumbnailer`, `poppler`, `imagemagick`, `7zip`, `unzip`, `unrar`; and `org.neovim.nvim.desktop` with text MIME defaults.
+- **3c (Tray, Secret Service, and graphical auth, Next)**:
   - `sni-watcher` and `pass-secret-portal` (linked against `libelogind`), `pass-secret-service` (or `secretsd`), and `psst` (`psst-polkit-agent` + Wayland pinentry replacing `pinentry-tty` in `spread/gnupg/home.scm`).
 
 ### Stage 4: Input method and desktop applications
