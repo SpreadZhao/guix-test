@@ -1,6 +1,4 @@
-;;; GnuPG and gpg-agent Guix Home layer.
-;;; Uses pinentry-tty for headless/TTY sessions until a Wayland pinentry is
-;;; wired in Stage 3.
+;;; GnuPG and gpg-agent Guix Home layer (Wayland pinentry via psst-pinentry).
 
 (define-module (spread gnupg home)
   #:use-module (gnu home services)
@@ -9,17 +7,18 @@
   #:use-module (gnu packages gnupg)
   #:use-module (gnu services)
   #:use-module (guix gexp)
+  #:use-module (spread packages psst-auth)
   #:export (gnupg-home-services))
 
 (define (gnupg-home-services)
   (list
    (simple-service 'spread-gnupg-packages
                    home-profile-service-type
-                   (list gnupg pinentry-tty))
+                   (list gnupg))
    (service home-gpg-agent-service-type
             (home-gpg-agent-configuration
               (gnupg gnupg)
-              (pinentry-program (file-append pinentry-tty "/bin/pinentry-tty"))
+              (pinentry-program (file-append psst-auth "/bin/psst-pinentry"))
               (default-cache-ttl 86400)
               (max-cache-ttl 86400)
               (ssh-support? #f)))

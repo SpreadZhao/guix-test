@@ -29,6 +29,8 @@ if [[ ${1:-} == --startup ]]; then
     QT_ENABLE_HIGHDPI_SCALING \
     QT_QPA_PLATFORMTHEME \
     PATH || true
+  dbus-send --session --dest=org.freedesktop.DBus \
+    /org/freedesktop/DBus org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
   dconf write /org/gnome/desktop/interface/color-scheme "'prefer-dark'" >/dev/null 2>&1 || true
   herd stop sway-session >/dev/null 2>&1 || true
   herd enable sway-session >/dev/null 2>&1 || true
@@ -37,15 +39,22 @@ if [[ ${1:-} == --startup ]]; then
       xwayland-satellite \
       foot-server \
       sworkstyle \
+      sni-watcher \
       darkman \
       fnott \
       notification-history \
       cliphist-text \
       cliphist-image \
-      swayidle; do
+      swayidle \
+      psst-polkit-agent; do
       herd enable "$service" >/dev/null 2>&1 || true
       herd start "$service" || true
     done
+    gpg-connect-agent updatestartuptty /bye >/dev/null 2>&1 || true
+    if [[ -f "${PASSWORD_STORE_DIR:-$HOME/.password-store}/.gpg-id" ]]; then
+      herd enable pass-secret-service >/dev/null 2>&1 || true
+      herd start pass-secret-service || true
+    fi
     for _ in 1 2 3 4 5; do
       darkman set dark >/dev/null 2>&1 && break
       sleep 0.2
@@ -69,7 +78,7 @@ fi
 ensure_user_shepherd
 
 compositor_pid=
-# shellcheck disable=SC2329 # Invoked by the EXIT trap.
+# shellcheck disable=SC2317,SC2329 # Invoked by the EXIT trap.
 cleanup() {
   herd stop sway-session >/dev/null 2>&1 || true
   if [[ -n $compositor_pid ]]; then

@@ -6,21 +6,45 @@
   #:use-module (gnu home services shepherd)
   #:use-module (gnu packages admin)
   #:use-module (gnu packages base)
+  #:use-module (gnu packages bash)
   #:use-module (gnu packages gnome)
   #:use-module (gnu packages image)
   #:use-module (gnu packages linux)
   #:use-module (gnu packages ocr)
+  #:use-module (gnu packages python)
+  #:use-module (gnu packages python-xyz)
   #:use-module (gnu packages rust-apps)
   #:use-module (gnu packages web)
   #:use-module (gnu packages window-management)
   #:use-module (gnu packages xorg)
   #:use-module (gnu services)
   #:use-module (guix gexp)
+  #:use-module (guix profiles)
   #:use-module (spread files)
   #:use-module (spread packages shmooz)
+  #:use-module (spread packages sni-watcher)
   #:use-module (spread packages sworkstyle)
   #:use-module (spread packages wayfreeze)
   #:export (sway-home-services))
+
+(define %sway-tray-helper
+  (let ((tray-profile
+         (profile
+          (name "sway-tray-python")
+          (content (packages->manifest (list python python-dbus))))))
+    (computed-file
+     "sway-tray"
+     #~(begin
+         (call-with-output-file #$output
+           (lambda (port)
+             (format port "#!~a~%" #$(file-append bash-minimal "/bin/sh"))
+             (display "set -eu\n" port)
+             (format port "GUIX_PROFILE=~a~%" #$tray-profile)
+             (display "set +u\n. \"$GUIX_PROFILE/etc/profile\"\nset -u\n" port)
+             (format port "exec ~a/bin/python3 -B ~a/spread/sway/scripts/tray.py \"$@\"~%"
+                     #$tray-profile
+                     #$%repo-runtime-dir)))
+         (chmod #$output #o555)))))
 
 (define (swayidle-command-gexp)
   (let ((swaymsg (file-append sway "/bin/swaymsg")))
@@ -68,6 +92,7 @@
                          swayidle
                          i3status-rust
                          sworkstyle
+                         sni-watcher
                          xwayland-satellite
                          jq
                          adwaita-icon-theme
@@ -94,6 +119,8 @@
                    home-files-service-type
                    `((".local/bin/sway-session"
                       ,(repo-link "spread/sway/scripts/sway-session.sh"))
+                     (".local/libexec/sway-tray"
+                      ,%sway-tray-helper)
                      (".local/share/applications/toggle_monitor.desktop"
                       ,(plain-file
                         "toggle_monitor.desktop"
@@ -191,6 +218,25 @@
                                   #:log-file
                                   (string-append %user-log-dir
                                                  "/sworkstyle.log"))))))
+                      (stop #~(make-kill-destructor)))
+                    ;; StatusNotifierWatcher D-Bus daemon for tray apps.
+                    (shepherd-service
+                      (provision '(sni-watcher))
+                      (requirement '(dbus sway-session))
+                      (auto-start? #f)
+                      (respawn? #f)
+                      (modules '((shepherd support)))
+                      (documentation
+                       "Provide org.kde.StatusNotifierWatcher on the session bus.")
+                      (start
+                       #~(lambda _
+                           ((make-forkexec-constructor
+                             (list #$(file-append sni-watcher
+                                                  "/bin/sni-watcher"))
+                             #:environment-variables (environ)
+                             #:log-file
+                             (string-append %user-log-dir
+                                            "/sni-watcher.log")))))
                       (stop #~(make-kill-destructor)))
                     ;; Idle timeout and elogind sleep/lock handler for Sway.
                     (shepherd-service

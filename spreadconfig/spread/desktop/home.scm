@@ -7,6 +7,7 @@
   #:use-module (gnu home services desktop)
   #:use-module (gnu home services sound)
   #:use-module (gnu packages freedesktop)
+  #:use-module (gnu packages gl)
   #:use-module (gnu packages glib)
   #:use-module (gnu packages gnome)
   #:use-module (gnu packages python)
@@ -91,6 +92,7 @@ MIME associations.")))
                    (list dbus
                          dconf
                          desktop-file-utils
+                         mesa
                          shared-mime-info
                          xdg-desktop-portal
                          xdg-desktop-portal-wlr
@@ -117,7 +119,8 @@ MIME associations.")))
                          "org.freedesktop.impl.portal.Screenshot=wlr\n"
                          "org.freedesktop.impl.portal.ScreenCast=wlr\n"
                          "org.freedesktop.impl.portal.Settings=darkman\n"
-                         "org.freedesktop.impl.portal.FileChooser=termfilechooser\n")))
+                         "org.freedesktop.impl.portal.FileChooser=termfilechooser\n"
+                         "org.freedesktop.impl.portal.Secret=pass-secret-portal\n")))
                      ("user-dirs.dirs"
                       ,(plain-file
                         "user-dirs.dirs"

@@ -1,0 +1,23 @@
+window {
+    font "@font_sans@"
+    size 12
+    background "@theme_background@"
+    text "@theme_bright_white@"
+    border "@theme_bright_dark@"
+    radius @theme_radius@
+
+    title { size 20 }
+    field {
+        font "@font_mono@"
+        size 12
+        radius @theme_radius@
+        focus { border "@theme_blue@" }
+    }
+    confirm {
+        background "@theme_blue@"
+        text "@theme_bright_white@"
+        radius @theme_radius@
+        hover { background "@theme_bright_blue@" }
+    }
+    cancel { radius @theme_radius@ }
+}
