@@ -8,7 +8,7 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
 - **Unified system + Home lifecycle**: Guix Home is always attached to `operating-system` via `guix-home-service-type`, so `sgs reconfigure` switches and rolls back system and Home together.
 - **Feature-oriented layout (zero custom framework)**:
   - `spreadconfig/spread/<feature>/{home,system}.scm` + co-located configs/scripts.
-  - `spreadconfig/spread/packages/<pkg>.scm` for self-maintained upstream binary/custom packages (`duf`, `lazygit`, `neovim`, `tree-sitter-cli`, `codex`, `claude-code`, `antigravity-cli`, `sworkstyle`, `tmux-plugins`, `wayfreeze`, `shmooz`, `filemanager-dbus`, `sni-watcher`, `pass-secret-portal`, `pass-secret-service`, `psst-auth`, `rime-ice`, `textbridge`).
+  - `spreadconfig/spread/packages/<pkg>.scm` for self-maintained upstream binary/custom packages (`duf`, `lazygit`, `neovim`, `tree-sitter-cli`, `codex`, `claude-code`, `antigravity-cli`, `sworkstyle`, `tmux-plugins`, `wayfreeze`, `shmooz`, `filemanager-dbus`, `sni-watcher`, `pass-secret-portal`, `pass-secret-service`, `psst-auth`, `rime-ice`, `textbridge`, `bluetui`, `go-mtpfs`, `scrcpy`, `bili23-downloader`).
   - `spreadconfig/hosts/<host>/system.scm` inherits `(spread system)` directly via standard Guix `(operating-system (inherit %base-spread-system) ...)` and `modify-services`.
 - **Three-tier file boundary** (`spreadconfig/spread/files.scm`):
   1. `repo-link`: pure user dotfiles and scripts with no store/theme interpolation (hot-edit without `reconfigure`).
@@ -38,7 +38,7 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
   - Pure Guix `spreadconfig/` split with its own `manifest.scm` (`shfmt`, `shellcheck`, `lua-language-server`) and `.envrc`.
 - **1b-2 (Neovim)**:
   - Self-maintained `neovim 0.13.0` (`binary-build-system`, installed in Home) and `tree-sitter-cli 0.27.3` (`binary-build-system`, pulled on demand via `guix shell`).
-  - Pure Lua port of `nixvim` under `spread/neovim/config/` linked via `repo-link`, with `lazy-lock.json` tracked in Git (24 plugins; `image.nvim` deferred to Stage 3/4).
+  - Pure Lua port of `nixvim` under `spread/neovim/config/` linked via `repo-link`, with `lazy-lock.json` tracked in Git (25 plugins, including `image.nvim` added in Stage 4b-1).
   - `require("spread.treesitter").sync()` syncs Tree-sitter parsers and queries for the 37 configured languages (plus required dependencies) into `~/.local/share/nvim/site/` inside a temporary `guix shell` (`gcc-toolchain` and `tree-sitter-cli`); `blink.cmp` uses its prebuilt Rust `.so`.
   - Verified devShell-only LSP (`lua_ls`, `yamlls` function `cmd` support) and formatter (`shfmt`) auto-activation.
 
@@ -81,8 +81,10 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
   - Packaged `rime-ice` (`2026.06.30`, patching `pin_cand_filter.lua` for Guix `librime`'s LuaJIT patterns) + `fcitx5-rime-ice` (`spread/packages/rime-ice.scm`, replacing `fcitx5-rime`'s `rime-data` input), and `fcitx5-textbridge`, `textbridge-server`, `textbridge-adb-connect` (`spread/packages/textbridge.scm`, pinned to `cc938cad`, keeping Python off user `PATH`).
   - Added `spread/fcitx5/home.scm` (`fcitx5`, `fcitx5-rime-ice`, `fcitx5-textbridge`, `fcitx5-gtk`/`gtk3`, `fcitx5-gtk4`, `fcitx5-qt`, Wayland IM env vars, disabled XDG autostart, repo-linked Rime custom YAML files, and compositor-bound `fcitx5` user Shepherd service) and `spread/textbridge/home.scm` (`textbridge-server` user Shepherd service with per-host `device_name`).
   - Japanese input method (`fcitx5-mozc` / `fcitx5-anthy`) is deferred; TextBridge Bluetooth packaging and service are deferred to Stage 5 bare-metal hosts with Bluetooth hardware.
-- **4b (Media, documents, Neovim `image.nvim`, and remaining CLI tools)**: `mpv`, `ffmpeg`, `yt-dlp`, `zathura`, `xournalpp`, `libreoffice`, `obs`, `obsidian`, `image.nvim`, and remaining NixOS CLI utilities (confirm scope with user).
-- **4c (Browsers, proxy, and proprietary / closed-source desktop apps)**: `clash-verge-rev`, `ungoogled-chromium`, `nyxt`, `telegram-desktop`, `element-desktop`, `icedove`, and proprietary / FHS apps (`wechat`, `feishu`, `wemeet`, etc.; confirm scope with user).
+- **4b (Media, documents, Neovim `image.nvim`, and remaining CLI tools)**:
+  - **4b-1 (Done)**: Added upstream Guix/Nonguix tools and apps (`aria2`, `fastfetch`, `ffmpeg`, `gdu` + `gdu.yaml`, `libreoffice`, `mpv` + `camera.sh`, `obs` + `obs-pipewire-audio-capture`, `obsidian`, `onefetch`, `pastel`, `qrencode`, `rsync`, `tealdeer`, `xeyes`, `xournalpp` + `LaserPointerShortcut`, `yt-dlp`, `zathura` + `zathura-pdf-mupdf` + themed `zathurarc`, `zip`), self-maintained packages (`bluetui 0.8.3`, `go-mtpfs 1.0.1` with `go-fuse/v2 2.11.0`, `scrcpy 5.2` with `sdl3` and desktop overrides, `bili23-downloader 2.22.1`), Zsh aliases (`shuffle`, `ca`, `onefetch`, `rsync`), MIME defaults, and Neovim `image.nvim` (`backend = "sixel"`, `processor = "magick_cli"`). `glow` and `obs-vaapi` are omitted by user request.
+  - **4b-2 (Next)**: Package and integrate `rnote 0.14.2` from its pre-vendored release tarball.
+- **4c (Browsers, proxy, and proprietary / closed-source desktop apps)**: `clash-verge-rev`, `ungoogled-chromium`, `nyxt`, `bookmarks/seed.py`, `telegram-desktop`, `element-desktop`, `icedove`, `wechat`, `feishu`, `wemeet`, `waydroid`, `steam`, and `zerotierone`.
 
 ### Stage 5: Bare-metal dry run and `thinkbook` cutover
 - Run a clean from-scratch UEFI install in a blank test VM (optionally served by local `guix publish`) to verify full reproducibility.
