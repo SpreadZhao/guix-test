@@ -45,8 +45,11 @@ nyxt_title = { app_id = '', title = '/Nyxt/', value = '󰖟' }
 'TelegramDesktop' = ''
 'Element' = '󰘨'
 'element-desktop' = '󰘨'
+'element' = '󰘨'
 'thunderbird' = ''
 'Thunderbird' = ''
+'icedove' = ''
+'Icedove' = ''
 'wemeetapp' = '󰕧'
 
 # Notes, documents, and drawing

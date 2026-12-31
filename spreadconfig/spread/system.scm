@@ -13,10 +13,13 @@
   #:use-module (gnu services networking)
   #:use-module (gnu services ssh)
   #:use-module (nonguix)
+  #:use-module (spread chromium system)
   #:use-module (spread greetd system)
   #:use-module (spread secrets system)
+  #:use-module (spread steam system)
   #:use-module (spread sway system)
   #:use-module (spread swaylock system)
+  #:use-module (spread zerotier system)
   #:use-module (srfi srfi-1)
   #:export (%base-spread-user
             %base-spread-system))
@@ -90,10 +93,13 @@
                               (substitute-urls
                                (cons "https://cache-cdn.guix.moe"
                                      %nonguix-substitute-urls)))))
+      (chromium-system-services)
       (greetd-system-services)
       (secrets-system-services)
+      (steam-system-services)
       (sway-system-services)
       (swaylock-system-services)
+      (zerotier-system-services)
       (remove (lambda (svc)
                 (and (eq? (service-kind svc) mingetty-service-type)
                      (string=? (mingetty-configuration-tty (service-value svc))
