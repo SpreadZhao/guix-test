@@ -4,7 +4,7 @@ Updated: 2027-01-01
 
 ## Current state
 
-Stages 0 through 4b-1 are complete and verified live inside the UEFI QEMU/KVM VM (booting via `greetd` + `tuigreet` into `sway`). See [PLAN.md](PLAN.md) for the stage breakdown and [README.md](README.md) for host VM bootstrap commands.
+Stages 0 through 4b are complete and verified live inside the UEFI QEMU/KVM VM (booting via `greetd` + `tuigreet` into `sway`). See [PLAN.md](PLAN.md) for the stage breakdown and [README.md](README.md) for host VM bootstrap commands.
 
 - Base system and shell: Nonguix `linux-lts`, ConnMan, `elogind`, `polkit`, `guix-home-service-type` (`sgs reconfigure` switches system and Home together), `zsh`, `starship`, `tmux` (`vim-tmux-navigator`, `tmux-fzf`, `prefix-highlight`, `scrollback.lua`, `tmux_attach.sh`, and on-demand `agent-notify`), `git` (`git-ai-commit`), `lazygit`, `fzf` (`fzf-popup`), `lf` (`trash-cli`, `lf.desktop`, `xdg-desktop-portal-termfilechooser`, `org-freedesktop-filemanager1-common`), `spread-preview-file`, `direnv` (`use_guix`), and pure-Lua Neovim (`lazy.nvim` + `nvim-treesitter` with on-demand `tree-sitter-cli`).
 - Agents profile: Independent Guix profile at `$SPREADCONFIG_AGENTS_PROFILE` managed via `sgs agents build|dry-run|switch|generations|roll-back`. Wrappers expose `codex-{spreadzhao,supazodiac}`, `agy-{spreadzhao,supazodiac}` (starting per-profile `antigravity-remote-control-{spreadzhao,supazodiac}` user Shepherd services on demand once OAuth credentials exist), and bare `claude` without seeding `claude` config or putting raw `codex`/`agy` on `PATH`.
@@ -14,7 +14,7 @@ Stages 0 through 4b-1 are complete and verified live inside the UEFI QEMU/KVM VM
   - `fnott`, `notification-history` (isolated `python-dbus` `BecomeMonitor` listener writing SQLite), `swaylock`, `swayidle` (Shepherd `trigger-idle` SIGUSR1 action + `elogind` sleep/resume hooks), `sway_lock.sh`, `lock_policy.sh`, `darkman`, GTK 3/4 dark settings, Adwaita cursor, `dconf`, Qt portal env vars, `xdg-user-dirs`, per-module `home-mimeapps-service-type`, `loginctl` power entries, `change_audio.py`, `cliphist`, `grim`, `slurp`, `wayfreeze`, `swappy`, `swayimg`, `tesseract-ocr` (`chi_sim+eng`), `brightnessctl`, `shmooz`, and `org.neovim.nvim.desktop`.
   - `sni-watcher` + `tray.sh`/`tray.py` (isolated `python-dbus` menu), `pass-secret-service` + `pass-secret-portal`, `psst-auth` (`psst-polkit-agent` + `psst-pinentry` for GnuPG), and `mesa` for Vulkan ICD discovery.
   - `fcitx5` (`fcitx5-rime-ice` + `rime-ice`, `fcitx5-textbridge`, `fcitx5-gtk`/`gtk3`/`gtk4`, `fcitx5-qt`, Wayland IM env vars, disabled XDG autostart, Shepherd `fcitx5` under `sway-session`) and `textbridge-server` + `textbridge-adb-connect` (`textbridge-server` Shepherd service); Japanese IM is deferred.
-- Media, documents, and CLI tools: `aria2`, `bili23-downloader`, `bluetui`, `fastfetch`, `ffmpeg`, `gdu`, `go-mtpfs`, `libreoffice`, `mpv` (`camera.sh`), `obs` (`obs-pipewire-audio-capture`), `obsidian`, `onefetch`, `pastel`, `qrencode`, `rsync`, `scrcpy`, `tealdeer`, `xeyes`, `xournalpp` (`LaserPointerShortcut`), `yt-dlp`, `zathura` (`zathura-pdf-mupdf`, themed `zathurarc`), `zip`, Neovim `image.nvim` (`sixel` + `magick_cli`), and MIME defaults (`glow` and `obs-vaapi` omitted by user request).
+- Media, documents, and CLI tools: `aria2`, `bili23-downloader`, `bluetui`, `fastfetch`, `ffmpeg`, `gdu`, `go-mtpfs`, `libreoffice`, `mpv` (`camera.sh`), `obs` (`obs-pipewire-audio-capture`), `obsidian`, `onefetch`, `pastel`, `qrencode`, `rnote` (`rnote-cli`), `rsync`, `scrcpy`, `tealdeer`, `xeyes`, `xournalpp` (`LaserPointerShortcut`), `yt-dlp`, `zathura` (`zathura-pdf-mupdf`, themed `zathurarc`), `zip`, Neovim `image.nvim` (`sixel` + `magick_cli`), and MIME defaults (`glow` and `obs-vaapi` omitted by user request).
 
 ## Active constraints and user decisions
 
@@ -45,9 +45,8 @@ Stages 0 through 4b-1 are complete and verified live inside the UEFI QEMU/KVM VM
 
 ## Next steps
 
-1. Stage 4b-2 & 4c (Remaining desktop applications):
-   - Stage 4b-2: `rnote 0.14.2` (pre-vendored release tarball) + MIME default.
-   - Stage 4c: `clash-verge-rev`, `ungoogled-chromium`, `nyxt`, `bookmarks/seed.py`, `telegram-desktop`, `element-desktop`, `icedove`, `wechat`, `feishu`, `wemeet`, `waydroid`, `steam`, and `zerotierone`.
+1. Stage 4c (Remaining desktop applications):
+   - Browsers, proxy, communication, and proprietary / system apps: `clash-verge-rev`, `ungoogled-chromium`, `nyxt`, `bookmarks/seed.py`, `telegram-desktop`, `element-desktop`, `icedove`, `wechat`, `feishu`, `wemeet`, `waydroid`, `steam`, and `zerotierone`.
 2. Stage 5 (Bare-metal dry run and `thinkbook` cutover):
    - Run a clean UEFI install in a blank test VM to verify reproducibility.
    - Add `spreadconfig/hosts/thinkbook/system.scm` (default `linux-firmware`, AMD iGPU + LACT, ConnMan Wi-Fi, Bluetooth + `textbridge-bluetooth-server`, backlight, suspend/resume, per-host `sway/host.conf`, dual-boot ESP) and replace VM dummy fixtures in `spreadconfig/secrets/` with real secrets.
