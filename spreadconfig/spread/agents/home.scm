@@ -5,6 +5,9 @@
 ;;;   - Layer 2 (account profiles): `codex-<profile>' and `agy-<profile>'
 ;;;     wrappers isolate runtime data per account while keeping bare `codex'
 ;;;     and `agy' off PATH; `claude' runs bare without seeded config.
+;;;   - On-demand user Shepherd services `antigravity-remote-control-<profile>'
+;;;     are started by `agy-<profile>' for interactive CLI sessions once OAuth
+;;;     credentials exist.
 ;;;   - Seed-once activation copies default `config.toml' and `settings.json'
 ;;;     into each account profile when missing or a symlink, so later runtime
 ;;;     edits stay intact.
@@ -12,8 +15,10 @@
 (define-module (spread agents home)
   #:use-module (gnu home services)
   #:use-module (gnu home services shells)
+  #:use-module (gnu home services shepherd)
+  #:use-module (gnu packages admin)
+  #:use-module (gnu packages base)
   #:use-module (gnu packages bash)
-  #:use-module (gnu services)
   #:use-module (guix gexp)
   #:export (%agent-profiles
             agents-home-services))
@@ -66,25 +71,110 @@
     "mkdir -p -- \"$CODEX_HOME\"\n"
     "exec \"$bin\" \"$@\"\n")))
 
+(define (agy-remote-control-service-name profile)
+  (string-append "antigravity-remote-control-" profile))
+
 (define (agy-wrapper profile)
   ;; auth.NewCLITokenStorage defaults to Secret Service (D-Bus) on Linux;
-  ;; WSL_INTEROP=1 switches it to file-based token storage inside
-  ;; --gemini_dir, and settings.json enables built-in sharedServer auto-start.
-  (shell-wrapper
-   (string-append "agy-" profile)
-   (string-append
-    "profile=\"" %default-agents-profile-expr "\"\n"
-    "bin=\"$profile/bin/agy\"\n"
-    "if [ ! -x \"$bin\" ]; then\n"
-    "  echo \"error: $bin not found; run 'sgs agents switch' first\" >&2\n"
-    "  exit 127\n"
-    "fi\n"
-    "data_home=\"${XDG_DATA_HOME:-$HOME/.local/share}\"\n"
-    "umask 077\n"
-    "export WSL_INTEROP=1\n"
-    "export ANTIGRAVITY_GEMINI_DIR=\"$data_home/antigravity/profiles/" profile "\"\n"
-    "mkdir -p -- \"$ANTIGRAVITY_GEMINI_DIR\"\n"
-    "exec \"$bin\" --gemini_dir=\"$ANTIGRAVITY_GEMINI_DIR\" \"$@\"\n")))
+  ;; WSL_INTEROP=1 switches it to file-based token storage inside --gemini_dir.
+  ;; Interactive sessions start the profile's remote-control Shepherd service on
+  ;; demand once an OAuth token exists.
+  (let ((service-name (agy-remote-control-service-name profile)))
+    (computed-file
+     (string-append "agy-" profile)
+     #~(begin
+         (call-with-output-file #$output
+           (lambda (port)
+             (format port "#!~a~%" #$(file-append bash-minimal "/bin/bash"))
+             (display "set -euo pipefail\n" port)
+             (display #$(string-append
+                         "profile=\"" %default-agents-profile-expr "\"\n"
+                         "bin=\"$profile/bin/agy\"\n"
+                         "if [[ ! -x \"$bin\" ]]; then\n"
+                         "  echo \"error: $bin not found; run 'sgs agents switch' first\" >&2\n"
+                         "  exit 127\n"
+                         "fi\n"
+                         "data_home=\"${XDG_DATA_HOME:-$HOME/.local/share}\"\n"
+                         "umask 077\n"
+                         "export WSL_INTEROP=1\n"
+                         "export ANTIGRAVITY_GEMINI_DIR=\"$data_home/antigravity/profiles/" profile "\"\n"
+                         "mkdir -p -- \"$ANTIGRAVITY_GEMINI_DIR\"\n"
+                         "agy=(\"$bin\" --gemini_dir=\"$ANTIGRAVITY_GEMINI_DIR\")\n"
+                         "\n"
+                         "needs_server() {\n"
+                         "  local session=false\n"
+                         "  while (( $# )); do\n"
+                         "    case \"$1\" in\n"
+                         "      -h|--help|--version|--no-server|--server|--remote-agent) return 1 ;;\n"
+                         "      --add-dir|--agent|--conversation|--effort|--hub-port|--input-format|--json-schema|--log-file|--mode|--model|--output-format|--print-timeout|--print|--project|--prompt|--prompt-interactive|--resume|--settings|-i|-p|-r)\n"
+                         "        (( $# > 1 )) || return 1\n"
+                         "        shift ;;\n"
+                         "      --) break ;;\n"
+                         "      agentview|acp) session=true ;;\n"
+                         "      -*) ;;\n"
+                         "      *) [[ $session == true ]] || return 1 ;;\n"
+                         "    esac\n"
+                         "    shift\n"
+                         "  done\n"
+                         "}\n"
+                         "\n"
+                         "if [[ -f \"$ANTIGRAVITY_GEMINI_DIR/antigravity-cli/antigravity-oauth-token\" ]] && needs_server \"$@\"; then\n"
+                         "  service=\"" service-name "\"\n")
+                      port)
+             (format port "  ~a enable \"$service\" >/dev/null 2>&1 || true~%"
+                     #$(file-append shepherd-1.0 "/bin/herd"))
+             (format port "  ~a start \"$service\" >/dev/null~%"
+                     #$(file-append shepherd-1.0 "/bin/herd"))
+             (display "  for ((attempt = 0; attempt < 60; attempt++)); do\n" port)
+             (display "    status=$(\"${agy[@]}\" server status 2>/dev/null || true)\n" port)
+             (display "    if [[ $status == *\"Status: running\"* && $status == *\"Mode: remote-control\"* ]]; then\n" port)
+             (display "      exec \"${agy[@]}\" --server \"$@\"\n" port)
+             (display "    fi\n" port)
+             (format port "    ~a 0.25~%" #$(file-append coreutils "/bin/sleep"))
+             (display "  done\n" port)
+             (display "  echo \"Remote Control did not start. Check herd status $service\" >&2\n" port)
+             (display "  exit 1\n" port)
+             (display "fi\n" port)
+             (display "exec \"${agy[@]}\" \"$@\"\n" port)))
+         (chmod #$output #o555)))))
+
+(define (agy-remote-control-service profile wrapper)
+  (let ((service-name (agy-remote-control-service-name profile)))
+    (shepherd-service
+      (provision (list (string->symbol service-name)))
+      (auto-start? #f)
+      (respawn? #t)
+      (respawn-delay 10)
+      (modules '((shepherd support)))
+      (documentation
+       (string-append "Antigravity remote-control daemon (" profile ")."))
+      (start
+       #~(lambda _
+           (let* ((non-empty-env
+                   (lambda (name)
+                     (let ((val (getenv name)))
+                       (and val (not (string-null? val)) val))))
+                  (home (or (non-empty-env "HOME")
+                            (passwd:dir (getpwuid (getuid)))))
+                  (data-home (or (non-empty-env "XDG_DATA_HOME")
+                                 (string-append home "/.local/share")))
+                  (state-home (or (non-empty-env "XDG_STATE_HOME")
+                                  (string-append home "/.local/state")))
+                  (agents-profile (or (non-empty-env "SPREADCONFIG_AGENTS_PROFILE")
+                                      (string-append state-home
+                                                     "/spreadconfig/profiles/agents")))
+                  (agy-bin (string-append agents-profile "/bin/agy"))
+                  (token (string-append data-home "/antigravity/profiles/"
+                                        #$profile
+                                        "/antigravity-cli/antigravity-oauth-token")))
+             (and (access? agy-bin X_OK)
+                  (file-exists? token)
+                  ((make-forkexec-constructor
+                    (list #$wrapper "remote-control" "serve")
+                    #:environment-variables (environ)
+                    #:log-file
+                    (string-append %user-log-dir "/" #$service-name ".log")))))))
+      (stop #~(make-kill-destructor)))))
 
 (define (codex-zsh-completions-file)
   (plain-file
@@ -144,28 +234,37 @@
            (list #$@entries))))))
 
 (define (agents-home-services)
-  (list
-   (simple-service 'spread-agents-env-vars
-                   home-environment-variables-service-type
-                   '(("SPREADCONFIG_AGENTS_PROFILE"
-                      . "${XDG_STATE_HOME:-$HOME/.local/state}/spreadconfig/profiles/agents")))
-   (simple-service 'spread-agents-wrappers
-                   home-files-service-type
-                   (cons
-                    `(".local/bin/claude" ,(claude-wrapper))
-                    (append
-                     (map (lambda (profile)
-                            `(,(string-append ".local/bin/codex-" profile)
-                              ,(codex-wrapper profile)))
-                          %agent-profiles)
-                     (map (lambda (profile)
-                            `(,(string-append ".local/bin/agy-" profile)
-                              ,(agy-wrapper profile)))
-                          %agent-profiles))))
-   (simple-service 'spread-agents-zsh-completions
-                   home-zsh-service-type
-                   (home-zsh-extension
-                    (zshrc (list (codex-zsh-completions-file)))))
-   (simple-service 'spread-agents-seed-configs
-                   home-activation-service-type
-                   (seed-agent-configs-gexp))))
+  (let ((agy-wrappers
+         (map (lambda (profile)
+                (cons profile (agy-wrapper profile)))
+              %agent-profiles)))
+    (list
+     (simple-service 'spread-agents-env-vars
+                     home-environment-variables-service-type
+                     '(("SPREADCONFIG_AGENTS_PROFILE"
+                        . "${XDG_STATE_HOME:-$HOME/.local/state}/spreadconfig/profiles/agents")))
+     (simple-service 'spread-agents-wrappers
+                     home-files-service-type
+                     (cons
+                      `(".local/bin/claude" ,(claude-wrapper))
+                      (append
+                       (map (lambda (profile)
+                              `(,(string-append ".local/bin/codex-" profile)
+                                ,(codex-wrapper profile)))
+                            %agent-profiles)
+                       (map (lambda (entry)
+                              `(,(string-append ".local/bin/agy-" (car entry))
+                                ,(cdr entry)))
+                            agy-wrappers))))
+     (simple-service 'spread-agents-shepherd
+                     home-shepherd-service-type
+                     (map (lambda (entry)
+                            (agy-remote-control-service (car entry) (cdr entry)))
+                          agy-wrappers))
+     (simple-service 'spread-agents-zsh-completions
+                     home-zsh-service-type
+                     (home-zsh-extension
+                      (zshrc (list (codex-zsh-completions-file)))))
+     (simple-service 'spread-agents-seed-configs
+                     home-activation-service-type
+                     (seed-agent-configs-gexp)))))

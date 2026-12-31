@@ -104,10 +104,15 @@ good_fg = "#bc3f3c"
 warning_fg = "#e6e6aa"
 critical_fg = "#ff0000"
 
+# Guix ships i3status-rust 0.33.2 (no time array format/next_format); use custom cycle.
 [[block]]
-block = "time"
-interval = 10
-format = "$timestamp.datetime(f:'%H:%M')"
+block = "custom"
+interval = 1
+cycle = [
+    "date '+%H:%M'",
+    "date '+%Y-%m-%d %a %H:%M:%S'",
+]
+format = "$text"
 [block.theme_overrides]
 idle_fg = "#6a9955"
 info_fg = "#6a9955"

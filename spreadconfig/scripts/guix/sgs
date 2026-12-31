@@ -65,6 +65,11 @@ agy_update_servers() {
       continue
     fi
 
+    if [[ $mode == remote-control ]]; then
+      echo "sgs: agy ($profile_name): remote-control server running; restart it manually" >&2
+      continue
+    fi
+
     if [[ $active_turns == 0 ]]; then
       echo "sgs: agy ($profile_name): restarting ${mode:-shared} server to ${agy_version:-latest}"
       if ! (

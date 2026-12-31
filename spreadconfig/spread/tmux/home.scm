@@ -6,7 +6,6 @@
   #:use-module (gnu home services shepherd)
   #:use-module (gnu packages python)
   #:use-module (gnu packages tmux)
-  #:use-module (gnu services)
   #:use-module (guix gexp)
   #:use-module (spread files)
   #:use-module (spread packages tmux-plugins)
@@ -39,6 +38,10 @@
                            . ,(file-append
                                tmux-plugin-vim-tmux-navigator
                                "/share/tmux-plugins/vim-tmux-navigator/vim-tmux-navigator.tmux"))
+                          ("@tmux_fzf@"
+                           . ,(file-append
+                               tmux-plugin-tmux-fzf
+                               "/share/tmux-plugins/tmux-fzf/main.tmux"))
                           ("@tmux_prefix_highlight@"
                            . ,(file-append
                                tmux-plugin-prefix-highlight
