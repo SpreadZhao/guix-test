@@ -8,7 +8,7 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
 - **Unified system + Home lifecycle**: Guix Home is always attached to `operating-system` via `guix-home-service-type`, so `sgs reconfigure` switches and rolls back system and Home together.
 - **Feature-oriented layout (zero custom framework)**:
   - `spreadconfig/spread/<feature>/{home,system}.scm` + co-located configs/scripts.
-  - `spreadconfig/spread/packages/<pkg>.scm` for self-maintained upstream binary/custom packages (`duf`, `lazygit`, `neovim`, `tree-sitter-cli`, `codex`, `claude-code`, `antigravity-cli`, `sworkstyle`, `tmux-plugins`, `wayfreeze`, `shmooz`, `filemanager-dbus`, `sni-watcher`, `pass-secret-portal`, `pass-secret-service`, `psst-auth`, `rime-ice`, `textbridge`, `bluetui`, `go-mtpfs`, `scrcpy`, `bili23-downloader`, `rnote`).
+  - `spreadconfig/spread/packages/<pkg>.scm` for self-maintained upstream binary/custom packages (`duf`, `lazygit`, `neovim`, `tree-sitter-cli`, `codex`, `claude-code`, `antigravity-cli`, `sworkstyle`, `tmux-plugins`, `wayfreeze`, `shmooz`, `filemanager-dbus`, `sni-watcher`, `pass-secret-portal`, `pass-secret-service`, `psst-auth`, `rime-ice`, `textbridge`, `bluetui`, `go-mtpfs`, `scrcpy`, `bili23-downloader`, `rnote`, `clash-verge-rev`, `nyxt`).
   - `spreadconfig/hosts/<host>/system.scm` inherits `(spread system)` directly via standard Guix `(operating-system (inherit %base-spread-system) ...)` and `modify-services`.
 - **Three-tier file boundary** (`spreadconfig/spread/files.scm`):
   1. `repo-link`: pure user dotfiles and scripts with no store/theme interpolation (hot-edit without `reconfigure`).
@@ -86,8 +86,8 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
   - **4b-2 (Done)**: Packaged `rnote 0.14.2` (with `rnote-cli`, thin LTO without release debuginfo, untouched vendored Cargo crates, post-install Meson checks, and store-patched thumbnailer) and added `spread/rnote/home.scm` with `application/rnote` MIME default.
 - **4c (Browsers, proxy, and proprietary / closed-source desktop apps)**:
   - **4c-1 (Done)**: Added upstream Guix/Nonguix apps and system integrations: `ungoogled-chromium` (system `/etc/chromium/policies/{managed,recommended}` and `initial_preferences`, Wayland + `--password-store=basic` wrapper), `telegram-desktop`, `element-desktop`, `icedove` (Wayland wrapper + 4 declarative accounts in `~/.thunderbird/{profiles.ini,default/user.js}`), `bookmarks/seed.py` (isolated Python activation), `steam` (`STEAM_FORCE_CLIENT=steamrt64` wrapper + `steam-devices-udev-rules`), `zerotier` (`zerotier-service-type` + `zerotier-cli`), MIME defaults, and Guix `app_id` icons in `sworkstyle.toml`.
-  - **4c-2 (Next)**: Package and integrate `clash-verge-rev 2.6.0` and `nyxt 5.4.0`.
-  - **4c-3**: Package and integrate `wechat`, `feishu`, `wemeet`, and `waydroid`.
+  - **4c-2 (Done)**: Packaged `clash-verge-rev 2.6.0` (`.deb` patched against Guix GTK3/WebKitGTK/libsoup3/`libappindicator`, XDG autostart, and `x-scheme-handler/clash`) and `nyxt 5.4.0` (extracted CEF AppImage launched via `bwrap` binding `/lib64/ld-linux-x86-64.so.2` to preserve the embedded SBCL core trailer, repo-linked `config.lisp` + `audio-indicator/`, generated theme `palette.json`, and default browser MIME handlers).
+  - **4c-3 (Next)**: Package and integrate `wechat`, `feishu`, `wemeet`, and `waydroid`.
 
 ### Stage 5: Bare-metal dry run and `thinkbook` cutover
 - Run a clean from-scratch UEFI install in a blank test VM (optionally served by local `guix publish`) to verify full reproducibility.
