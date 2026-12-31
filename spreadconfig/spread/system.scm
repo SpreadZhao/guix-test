@@ -19,6 +19,7 @@
   #:use-module (spread steam system)
   #:use-module (spread sway system)
   #:use-module (spread swaylock system)
+  #:use-module (spread waydroid system)
   #:use-module (spread zerotier system)
   #:use-module (srfi srfi-1)
   #:export (%base-spread-user
@@ -99,6 +100,7 @@
       (steam-system-services)
       (sway-system-services)
       (swaylock-system-services)
+      (waydroid-system-services)
       (zerotier-system-services)
       (remove (lambda (svc)
                 (and (eq? (service-kind svc) mingetty-service-type)
