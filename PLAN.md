@@ -8,7 +8,7 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
 - **Unified system + Home lifecycle**: Guix Home is always attached to `operating-system` via `guix-home-service-type`, so `sgs reconfigure` switches and rolls back system and Home together.
 - **Feature-oriented layout (zero custom framework)**:
   - `spreadconfig/spread/<feature>/{home,system}.scm` + co-located configs/scripts.
-  - `spreadconfig/spread/packages/<pkg>.scm` for self-maintained upstream binary/custom packages (`duf`, `lazygit`, `neovim`, `tree-sitter-cli`, `codex`, `claude-code`, `antigravity-cli`, `sworkstyle`, `tmux-plugins`, `wayfreeze`, `shmooz`, `filemanager-dbus`, `sni-watcher`, `pass-secret-portal`, `pass-secret-service`, `psst-auth`).
+  - `spreadconfig/spread/packages/<pkg>.scm` for self-maintained upstream binary/custom packages (`duf`, `lazygit`, `neovim`, `tree-sitter-cli`, `codex`, `claude-code`, `antigravity-cli`, `sworkstyle`, `tmux-plugins`, `wayfreeze`, `shmooz`, `filemanager-dbus`, `sni-watcher`, `pass-secret-portal`, `pass-secret-service`, `psst-auth`, `rime-ice`, `textbridge`).
   - `spreadconfig/hosts/<host>/system.scm` inherits `(spread system)` directly via standard Guix `(operating-system (inherit %base-spread-system) ...)` and `modify-services`.
 - **Three-tier file boundary** (`spreadconfig/spread/files.scm`):
   1. `repo-link`: pure user dotfiles and scripts with no store/theme interpolation (hot-edit without `reconfigure`).
@@ -45,8 +45,8 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
 ### Stage 1c: Independent agents profile (Done)
 - Packaged `codex` (`0.180.0`, static musl with completions), `claude-code` (`2.1.358`, bare CLI), and `antigravity-cli` (`1.6.5`, installed as `agy`) under `spreadconfig/spread/packages/`.
 - Added an independent Guix profile (`$SPREADCONFIG_AGENTS_PROFILE`) managed via `sgs agents build|dry-run|switch|generations|roll-back`, with post-switch restart hooks for running `agy` shared servers and `codex` app-server daemons.
-- Exposed per-account Home wrappers (`codex-{spreadzhao,supazodiac}`, `agy-{spreadzhao,supazodiac}`) and bare `claude` under `~/.local/bin`; raw `codex` and `agy` stay off `PATH`.
-- Seeded `codex` `config.toml` and `antigravity` `settings.json` (`sharedServer: "auto-start"`, no background user service) once per account profile via `home-activation-service-type` so later runtime edits are preserved. `claude` runs without seeded configuration.
+- Exposed per-account Home wrappers (`codex-{spreadzhao,supazodiac}`, `agy-{spreadzhao,supazodiac}`) and bare `claude` under `~/.local/bin`; raw `codex` and `agy` stay off `PATH`. Interactive `agy-{spreadzhao,supazodiac}` sessions start per-profile `antigravity-remote-control-{spreadzhao,supazodiac}` user Shepherd services on demand once OAuth credentials exist, and `sgs agents switch` leaves running `remote-control` servers for manual restart.
+- Seeded `codex` `config.toml` and `antigravity` `settings.json` once per account profile via `home-activation-service-type` so later runtime edits are preserved. `claude` runs without seeded configuration.
 
 ### Stage 2: Secrets, GPG/Pass, and Shepherd governance (Done)
 - Added pinned `sops-guix` channel (`c304585`), system `sops-secrets-service-type` (`spread/secrets/system.scm`) decrypting `gh-hosts` to `/run/secrets/gh-hosts` on `ramfs`, and `age`, `sops`, and `ssh-to-age` in Home (`spread/secrets/home.scm`).
@@ -63,8 +63,8 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
 - **3a (Core compositor and graphical baseline, Done)**:
   - System layer: `greetd` + `tuigreet` on VT1 (`spread/greetd/system.scm`, removing `tty1` `mingetty` and stripping `greetd-service-type`'s redundant `pam_mount.so` so `elogind` alone manages `/run/user/<uid>`), `swaylock` PAM (`spread/swaylock/system.scm`), `@audio` `pam-limits-service-type`, and `sway.desktop` registration (`spread/sway/system.scm`).
   - Packages: upstream Guix `sway 1.12`, `i3status-rust 0.33.2`, `xwayland-satellite 0.8.3`, and self-maintained `sworkstyle 1.4.0` (`spread/packages/sworkstyle.scm` + `spread/packages/rust-crates.scm`, built with `cargo-build-system`).
-  - Home layer: `home-dbus-service-type`, `home-pipewire-service-type`, `xdg-desktop-portal` (`wlr`/`gtk`, `spread/desktop/home.scm`), `sway` (`spread/sway/home.scm`, repo-linked `config`, `host.conf`, `i3status-rust/config.toml`, `sworkstyle/config.toml`, and `toggle_output.sh` + `Toggle Monitor` desktop entry), `foot` (`foot --server` + `footclient`), `fuzzel`, `wl-clipboard` (`copy-file`), Noto-only + Symbols Nerd Font stack (`spread/fonts/home.scm`), and `sway-session` user Shepherd coordination (`herd stop sway-session` stops dependent graphical daemons on logout).
-  - CLI and desktop-helper parity: `tmux` plugins (`vim-tmux-navigator`, `prefix-highlight`), `scrollback.lua` (`lazy.nvim`), `tmux_attach.sh` + desktop entry, and on-demand `agent-notify` user Shepherd service; `git-ai-commit` + `lazygit` custom command; `fzf-popup`; `pmenu` + desktop entry; and Zsh `foot` title + `vi-yank-wlclip`.
+  - Home layer: `home-dbus-service-type`, `home-pipewire-service-type`, `xdg-desktop-portal` (`wlr`/`gtk`, `spread/desktop/home.scm`), `sway` (`spread/sway/home.scm`, repo-linked `config`, `host.conf`, `i3status-rust/config.toml` with click-to-toggle clock via `custom` `cycle` for Guix `0.33.2`, `sworkstyle/config.toml`, and `toggle_output.sh` + `Toggle Monitor` desktop entry), `foot` (`foot --server` + `footclient`), `fuzzel`, `wl-clipboard` (`copy-file`), Noto-only + Symbols Nerd Font stack (`spread/fonts/home.scm`), and `sway-session` user Shepherd coordination (`herd stop sway-session` stops dependent graphical daemons on logout).
+  - CLI and desktop-helper parity: `tmux` plugins (`vim-tmux-navigator`, `tmux-fzf`, `prefix-highlight`), `scrollback.lua` (`lazy.nvim`), `tmux_attach.sh` + desktop entry, and on-demand `agent-notify` user Shepherd service; `git-ai-commit` + `lazygit` custom command; `fzf-popup`; `pmenu` + desktop entry; and Zsh `foot` title + `vi-yank-wlclip`.
 - **3b (Desktop daemons and tool upgrades, Done)**:
   - Notifications: `fnott` + `clear_notifications.desktop`, `notification-history` SQLite store (`python-dbus` `BecomeMonitor` listener replacing `busctl` under Shepherd).
   - Locking and idle: `swaylock` (`spread/swaylock/home.scm`), `swayidle` Shepherd service (`trigger-idle` SIGUSR1 action + `elogind` `before-sleep`/`after-resume`), `sway_lock.sh`, and `lock_policy.sh` (`Screen Timeout`).
@@ -77,10 +77,12 @@ Incremental migration from NixOS + Home Manager (`SpreadZhao/spreadconfig`) to a
   - Graphical authentication: `psst-auth` (`spread/packages/psst-auth.scm`, official `v0.2.0` binary retargeted from `libsystemd.so.0` to `libelogind.so.0`), `psst-polkit-agent` Shepherd service, themed `psst/theme.kdl`, `mesa` in `spread/desktop/home.scm` for Vulkan ICD discovery, and `psst-pinentry` replacing `pinentry-tty` in `spread/gnupg/home.scm`.
 
 ### Stage 4: Input method and desktop applications
-- Input method: `fcitx5`, `fcitx5-rime` (`rime-ice`), `fcitx5-mozc`, `textbridge`.
-- Network & browsers: `clash-verge-rev`, `ungoogled-chromium`, `nyxt`.
-- Media & editor GUI extras: `mpv`, `image.nvim` (+ `imagemagick`).
-- Proprietary / closed-source apps (`wechat`, `feishu`, etc.) via `binary-build-system` or FHS containers.
+- **4a (Input method, Done)**:
+  - Packaged `rime-ice` (`2026.06.30`, patching `pin_cand_filter.lua` for Guix `librime`'s LuaJIT patterns) + `fcitx5-rime-ice` (`spread/packages/rime-ice.scm`, replacing `fcitx5-rime`'s `rime-data` input), and `fcitx5-textbridge`, `textbridge-server`, `textbridge-adb-connect` (`spread/packages/textbridge.scm`, pinned to `cc938cad`, keeping Python off user `PATH`).
+  - Added `spread/fcitx5/home.scm` (`fcitx5`, `fcitx5-rime-ice`, `fcitx5-textbridge`, `fcitx5-gtk`/`gtk3`, `fcitx5-gtk4`, `fcitx5-qt`, Wayland IM env vars, disabled XDG autostart, repo-linked Rime custom YAML files, and compositor-bound `fcitx5` user Shepherd service) and `spread/textbridge/home.scm` (`textbridge-server` user Shepherd service with per-host `device_name`).
+  - Japanese input method (`fcitx5-mozc` / `fcitx5-anthy`) is deferred; TextBridge Bluetooth packaging and service are deferred to Stage 5 bare-metal hosts with Bluetooth hardware.
+- **4b (Media, documents, Neovim `image.nvim`, and remaining CLI tools)**: `mpv`, `ffmpeg`, `yt-dlp`, `zathura`, `xournalpp`, `libreoffice`, `obs`, `obsidian`, `image.nvim`, and remaining NixOS CLI utilities (confirm scope with user).
+- **4c (Browsers, proxy, and proprietary / closed-source desktop apps)**: `clash-verge-rev`, `ungoogled-chromium`, `nyxt`, `telegram-desktop`, `element-desktop`, `icedove`, and proprietary / FHS apps (`wechat`, `feishu`, `wemeet`, etc.; confirm scope with user).
 
 ### Stage 5: Bare-metal dry run and `thinkbook` cutover
 - Run a clean from-scratch UEFI install in a blank test VM (optionally served by local `guix publish`) to verify full reproducibility.
