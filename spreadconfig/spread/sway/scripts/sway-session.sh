@@ -25,6 +25,9 @@ if [[ ${1:-} == --startup ]]; then
     XCURSOR_THEME \
     XCURSOR_SIZE \
     XCURSOR_PATH \
+    XMODIFIERS \
+    SDL_IM_MODULE \
+    GLFW_IM_MODULE \
     QT_QPA_PLATFORM \
     QT_ENABLE_HIGHDPI_SCALING \
     QT_QPA_PLATFORMTHEME \
@@ -45,6 +48,7 @@ if [[ ${1:-} == --startup ]]; then
       notification-history \
       cliphist-text \
       cliphist-image \
+      fcitx5 \
       swayidle \
       psst-polkit-agent; do
       herd enable "$service" >/dev/null 2>&1 || true
