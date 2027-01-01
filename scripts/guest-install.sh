@@ -5,8 +5,9 @@ set -euo pipefail
 DISK="${TARGET_DISK:-/dev/vda}"
 HOST_REPO="${HOST_REPO:-/host}"
 CONFIG_DIR="${CONFIG_DIR:-$HOST_REPO/spreadconfig}"
-PROXY_URL="${PROXY_URL:-http://10.0.2.2:7897}"
-SUBSTITUTE_URLS="https://cache-cdn.guix.moe https://substitutes.nonguix.org https://ci.guix.gnu.org https://bordeaux.guix.gnu.org"
+PROXY_URL="${PROXY_URL-http://10.0.2.2:7897}"
+SUBSTITUTE_URLS="${SUBSTITUTE_URLS:-https://cache-cdn.guix.moe https://substitutes.nonguix.org https://ci.guix.gnu.org https://bordeaux.guix.gnu.org}"
+EXTRA_SIGNING_KEY="${EXTRA_SIGNING_KEY:-}"
 
 if [[ "${1:-}" == "--enable-ssh" ]]; then
   mkdir -p "$HOST_REPO" /root/.ssh
@@ -43,6 +44,11 @@ if [[ ! -f "$HOST_REPO/vm/id_ed25519.pub" ]]; then
   exit 1
 fi
 
+if [[ -n "$EXTRA_SIGNING_KEY" && ! -f "$EXTRA_SIGNING_KEY" ]]; then
+  echo "error: extra signing key $EXTRA_SIGNING_KEY not found" >&2
+  exit 1
+fi
+
 echo "==> Partitioning $DISK (GPT: 1GiB ESP + ext4 root)"
 parted -s "$DISK" \
   mklabel gpt \
@@ -63,12 +69,14 @@ mount "${DISK}1" /mnt/boot/efi
 echo "==> Starting cow-store on /mnt"
 herd start cow-store /mnt
 
-echo "==> Configuring proxy ($PROXY_URL) for shell and guix-daemon"
-export http_proxy="$PROXY_URL"
-export https_proxy="$PROXY_URL"
-export HTTP_PROXY="$PROXY_URL"
-export HTTPS_PROXY="$PROXY_URL"
-herd set-http-proxy guix-daemon "$PROXY_URL"
+if [[ -n "$PROXY_URL" ]]; then
+  echo "==> Configuring proxy ($PROXY_URL) for shell and guix-daemon"
+  export http_proxy="$PROXY_URL"
+  export https_proxy="$PROXY_URL"
+  export HTTP_PROXY="$PROXY_URL"
+  export HTTPS_PROXY="$PROXY_URL"
+  herd set-http-proxy guix-daemon "$PROXY_URL"
+fi
 
 echo "==> Authorizing Nonguix substitute signing key"
 guix archive --authorize <<'EOF'
@@ -77,6 +85,11 @@ guix archive --authorize <<'EOF'
   (curve Ed25519)
   (q #C1FD53E5D4CE971933EC50C9F307AE2171A2D3B52C804642A7A35F84F3A4EA98#)))
 EOF
+
+if [[ -n "$EXTRA_SIGNING_KEY" ]]; then
+  echo "==> Authorizing extra substitute signing key ($EXTRA_SIGNING_KEY)"
+  guix archive --authorize <"$EXTRA_SIGNING_KEY"
+fi
 
 echo "==> Installing minimal Nonguix system via pinned channels.scm"
 guix time-machine \
