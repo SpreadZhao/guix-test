@@ -8,7 +8,32 @@
   #:use-module (gnu system pam)
   #:use-module (guix gexp)
   #:use-module (srfi srfi-1)
-  #:export (greetd-system-services))
+  #:export (make-tuigreet-command
+            greetd-system-services))
+
+(define* (make-tuigreet-command #:key (battery? #f))
+  (let ((tuigreet-config
+         (plain-file
+          "tuigreet.toml"
+          (string-append
+           "[display]\n"
+           "show_time = true\n"
+           "battery = " (if battery? "true" "false") "\n"
+           "\n"
+           "[remember]\n"
+           "username = true\n"
+           "user_session = true\n"
+           "\n"
+           "[secret]\n"
+           "mode = \"characters\"\n"
+           "\n"
+           "[session]\n"
+           "sessions_dirs = [\"/run/current-system/profile/share/wayland-sessions\"]\n"))))
+    (program-file
+     "tuigreet-greeter"
+     #~(execl #$(file-append tuigreet "/bin/tuigreet")
+              "tuigreet"
+              "--config" #$tuigreet-config))))
 
 (define (pam-mount-entry? entry)
   (let ((mod (pam-entry-module entry)))
@@ -17,29 +42,7 @@
                  '("/lib/security/pam_mount.so")))))
 
 (define* (greetd-system-services #:key (battery? #f))
-  (let* ((tuigreet-config
-          (plain-file
-           "tuigreet.toml"
-           (string-append
-            "[display]\n"
-            "show_time = true\n"
-            "battery = " (if battery? "true" "false") "\n"
-            "\n"
-            "[remember]\n"
-            "username = true\n"
-            "user_session = true\n"
-            "\n"
-            "[secret]\n"
-            "mode = \"characters\"\n"
-            "\n"
-            "[session]\n"
-            "sessions_dirs = [\"/run/current-system/profile/share/wayland-sessions\"]\n")))
-         (tuigreet-command
-          (program-file
-           "tuigreet-greeter"
-           #~(execl #$(file-append tuigreet "/bin/tuigreet")
-                    "tuigreet"
-                    "--config" #$tuigreet-config))))
+  (let ((tuigreet-command (make-tuigreet-command #:battery? battery?)))
     (list
      (simple-service 'tuigreet-cache-dir
                      activation-service-type

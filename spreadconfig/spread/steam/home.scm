@@ -8,12 +8,13 @@
   #:use-module (guix gexp)
   #:use-module (guix packages)
   #:use-module (nongnu packages game-client)
+  #:use-module (nongnu packages nvidia)
   #:export (steam-home-services))
 
-(define steam-spread
+(define (make-steam-spread base)
   (package
-    (inherit steam)
-    (name "steam-spread")
+    (inherit base)
+    (name (string-append (package-name base) "-spread"))
     (source #f)
     (build-system trivial-build-system)
     (arguments
@@ -37,11 +38,11 @@
                                 (string-append #$output "/share")))))))
     (native-inputs '())
     (inputs
-     (list bash-minimal
-           steam))))
+     `(("bash-minimal" ,bash-minimal)
+       ("steam" ,base)))))
 
-(define (steam-home-services)
+(define* (steam-home-services #:key (nvidia? #f))
   (list
    (simple-service 'spread-steam-package
                    home-profile-service-type
-                   (list steam-spread))))
+                   (list (make-steam-spread (if nvidia? steam-nvidia steam))))))
