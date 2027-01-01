@@ -6,7 +6,6 @@
   #:use-module (gnu packages aidc)
   #:use-module (gnu packages bittorrent)
   #:use-module (gnu packages compression)
-  #:use-module (gnu packages file)
   #:use-module (gnu packages image-viewers)
   #:use-module (gnu packages imagemagick)
   #:use-module (gnu packages less)
@@ -37,7 +36,6 @@
                          jq
                          less
                          diff-so-fancy
-                         file
                          chafa
                          ffmpegthumbnailer
                          poppler

@@ -54,6 +54,10 @@ if [[ ${1:-} == --startup ]]; then
       herd enable "$service" >/dev/null 2>&1 || true
       herd start "$service" || true
     done
+    if herd status clash-verge >/dev/null 2>&1; then
+      herd enable clash-verge >/dev/null 2>&1 || true
+      herd start clash-verge || true
+    fi
     gpg-connect-agent updatestartuptty /bye >/dev/null 2>&1 || true
     if [[ -f "${PASSWORD_STORE_DIR:-$HOME/.password-store}/.gpg-id" ]]; then
       herd enable pass-secret-service >/dev/null 2>&1 || true

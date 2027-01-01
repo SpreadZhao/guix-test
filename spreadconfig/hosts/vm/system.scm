@@ -79,7 +79,8 @@
            '(file-system-/home/spreadzhao/workspaces/spreadconfig))
           (service guix-home-service-type
                    `(("spreadzhao" ,(make-home #:host-slug "vm"
-                                               #:proxy %vm-proxy))))
+                                               #:proxy %vm-proxy
+                                               #:clash-verge-autostart? #f))))
           (modify-services (operating-system-user-services %base-spread-system)
             (openssh-service-type config =>
                                   (openssh-configuration

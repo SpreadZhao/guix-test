@@ -64,7 +64,16 @@
   #:use-module (spread zsh home)
   #:export (make-home))
 
-(define* (make-home #:key (host-slug "vm") (proxy #f))
+(define %default-no-proxy
+  "127.0.0.1,localhost,.localdomain,mirrors.ustc.edu.cn,mirrors.tuna.tsinghua.edu.cn")
+
+(define* (make-home #:key
+                    (host-slug "vm")
+                    (proxy #f)
+                    (bluetooth? #f)
+                    (clash-verge-autostart? #t)
+                    (sway-host-conf #f)
+                    (extra-services '()))
   (home-environment
     (services
      (append
@@ -79,7 +88,8 @@
                                  ("https_proxy" . ,proxy)
                                  ("HTTP_PROXY"  . ,proxy)
                                  ("HTTPS_PROXY" . ,proxy)
-                                 ("no_proxy"    . "127.0.0.1,localhost,.localdomain"))
+                                 ("no_proxy"    . ,%default-no-proxy)
+                                 ("NO_PROXY"    . ,%default-no-proxy))
                                '())))
        ;; Upstream Guix home-shepherd redirects only fd 0 to /dev/null on
        ;; daemonize, leaving fd 1/2 attached to the first login shell and
@@ -112,7 +122,7 @@
       (bookmarks-home-services)
       (btop-home-services)
       (chromium-home-services)
-      (clash-verge-home-services)
+      (clash-verge-home-services #:autostart? clash-verge-autostart?)
       (direnv-home-services)
       (element-home-services)
       (feishu-home-services)
@@ -137,11 +147,12 @@
       (secrets-home-services)
       (steam-home-services)
       (swappy-home-services)
-      (sway-home-services)
+      (sway-home-services #:host-conf sway-host-conf)
       (swayimg-home-services)
       (swaylock-home-services)
       (telegram-home-services)
-      (textbridge-home-services #:host-slug host-slug)
+      (textbridge-home-services #:host-slug host-slug
+                                #:bluetooth? bluetooth?)
       (waydroid-home-services)
       (wechat-home-services)
       (wemeet-home-services)
@@ -152,4 +163,5 @@
       (starship-home-services)
       (tmux-home-services)
       (git-home-services)
+      extra-services
       %base-home-services))))

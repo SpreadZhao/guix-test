@@ -1,4 +1,4 @@
-;;; TextBridge Fcitx5 addon, Wi-Fi server, and ADB reverse helper.
+;;; TextBridge Fcitx5 addon, Wi-Fi/Bluetooth servers, and ADB reverse helper.
 
 (define-module (spread packages textbridge)
   #:use-module (gnu packages android)
@@ -6,8 +6,10 @@
   #:use-module (gnu packages fcitx5)
   #:use-module (gnu packages freedesktop)
   #:use-module (gnu packages gawk)
+  #:use-module (gnu packages glib)
   #:use-module (gnu packages pkg-config)
   #:use-module (gnu packages python)
+  #:use-module (gnu packages python-xyz)
   #:use-module (guix build-system cmake)
   #:use-module (guix build-system copy)
   #:use-module (guix download)
@@ -15,6 +17,7 @@
   #:use-module (guix git-download)
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (guix packages)
+  #:use-module (guix utils)
   #:export (fcitx5-textbridge
             textbridge-server
             textbridge-adb-connect))
@@ -62,12 +65,18 @@ focused input context.")
     (version %textbridge-version)
     (source %textbridge-source)
     (build-system copy-build-system)
-    ;; Keep Python scoped to inputs so python3 stays off user PATH.
-    (inputs (list python))
+    ;; Keep Python, D-Bus, and GI runtime scoped to inputs so python3 stays off user PATH.
+    (inputs (list bash-minimal
+                  glib
+                  gobject-introspection
+                  python
+                  python-dbus
+                  python-pygobject))
     (arguments
      (list
       #:install-plan
       #~'(("textbridge_server.py" "lib/textbridge/")
+          ("textbridge_bluetooth_server.py" "lib/textbridge/")
           ("config.example.json" "share/doc/textbridge/"))
       #:phases
       #~(modify-phases %standard-phases
@@ -79,7 +88,8 @@ focused input context.")
               (when tests?
                 ;; Keep AF_UNIX test socket paths within the 108-byte limit.
                 (setenv "TMPDIR" "/tmp")
-                (invoke "python3" "-B" "test_textbridge_server.py"))))
+                (invoke "python3" "-B" "test_textbridge_server.py")
+                (invoke "python3" "-B" "test_textbridge_bluetooth_server.py"))))
           (add-after 'install 'link-executables
             (lambda* (#:key outputs #:allow-other-keys)
               (let* ((out (assoc-ref outputs "out"))
@@ -87,13 +97,40 @@ focused input context.")
                      (lib (string-append out "/lib/textbridge")))
                 (mkdir-p bin)
                 (chmod (string-append lib "/textbridge_server.py") #o555)
+                (chmod (string-append lib "/textbridge_bluetooth_server.py") #o555)
                 (symlink "../lib/textbridge/textbridge_server.py"
-                         (string-append bin "/textbridge-server"))))))))
+                         (string-append bin "/textbridge-server"))
+                (symlink "../lib/textbridge/textbridge_bluetooth_server.py"
+                         (string-append bin "/textbridge-bluetooth-server")))))
+          (add-after 'patch-shebangs 'wrap-bluetooth-server
+            (lambda* (#:key outputs #:allow-other-keys)
+              (let* ((out (assoc-ref outputs "out"))
+                     (lib (string-append out "/lib/textbridge"))
+                     (bt-py (string-append lib "/textbridge_bluetooth_server.py"))
+                     (site-dir (string-append "/lib/python"
+                                              #$(version-major+minor
+                                                 (package-version python))
+                                              "/site-packages"))
+                     (pythonpath
+                      (string-join
+                       (map (lambda (pkg) (string-append pkg site-dir))
+                            (list #$python-dbus
+                                  #$python-pygobject))
+                       ":"))
+                     (typelib
+                      (string-join
+                       (map (lambda (pkg)
+                              (string-append pkg "/lib/girepository-1.0"))
+                            (list #$glib #$gobject-introspection))
+                       ":")))
+                (wrap-program bt-py
+                  `("GUIX_PYTHONPATH" ":" prefix (,pythonpath))
+                  `("GI_TYPELIB_PATH" ":" prefix (,typelib)))))))))
     (home-page "https://github.com/SpreadZhao/textbridge")
-    (synopsis "TextBridge Wi-Fi HTTP server")
+    (synopsis "TextBridge Wi-Fi HTTP and Bluetooth RFCOMM servers")
     (description
-     "Desktop daemon that receives remote text input over Wi-Fi HTTP and
-forwards it to @code{fcitx5-textbridge}.")
+     "Desktop daemons that receive remote text input over Wi-Fi HTTP or
+Bluetooth RFCOMM and forward it to @code{fcitx5-textbridge}.")
     (license license:expat)))
 
 (define-public textbridge-adb-connect

@@ -1,7 +1,6 @@
 ;;; Waydroid system integration: /etc/gbinder.d/waydroid.conf, D-Bus service
 ;;; registration, LXC + Waydroid system packages, and waydroid-container service.
-;;; Note: NixOS also adds `waydroid0' to firewall trustedInterfaces; add that
-;;; rule if a blocking host firewall is enabled in Stage 5.
+;;; Firewall rules for `waydroid0' live in (spread firewall system).
 
 (define-module (spread waydroid system)
   #:use-module (gnu packages virtualization)

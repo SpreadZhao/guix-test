@@ -17,7 +17,6 @@
   #:use-module (gnu packages web)
   #:use-module (gnu packages window-management)
   #:use-module (gnu packages xorg)
-  #:use-module (gnu services)
   #:use-module (guix gexp)
   #:use-module (guix profiles)
   #:use-module (spread files)
@@ -84,7 +83,7 @@
               "before-sleep" lock-cmd
               "after-resume" restore))))
 
-(define (sway-home-services)
+(define* (sway-home-services #:key (host-conf #f))
   (list
    (simple-service 'spread-sway-packages
                    home-profile-service-type
@@ -110,7 +109,8 @@
    (simple-service 'spread-sway-config
                    home-xdg-configuration-files-service-type
                    `(("sway/config" ,(repo-link "spread/sway/config"))
-                     ("sway/host.conf" ,(repo-link "spread/sway/host.conf"))
+                     ("sway/host.conf"
+                      ,(or host-conf (repo-link "spread/sway/host.conf")))
                      ("i3status-rust/config.toml"
                       ,(repo-link "spread/sway/i3status-rust.toml"))
                      ("sworkstyle/config.toml"
